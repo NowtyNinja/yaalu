@@ -8,6 +8,7 @@ import verificationRoutes from './verificationRoutes';
 import adminRoutes from './adminRoutes';
 import notificationRoutes from './notificationRoutes';
 import { db } from '../database/store';
+import { getReleaseInfo } from '../utils/releaseInfo';
 
 const router = Router();
 
@@ -83,6 +84,11 @@ router.get('/health', (_req, res) => {
       rateLimited: true,
     },
   });
+});
+
+// Public App Release Metadata Endpoint
+router.get('/release-info', (_req, res) => {
+  res.status(200).json(getReleaseInfo());
 });
 
 router.use('/auth', authRoutes);

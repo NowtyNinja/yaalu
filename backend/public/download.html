@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Download Yaalu — Meet, Vibe &amp; Connect</title>
+  <meta name="description" content="Download the official Yaalu Android app. Real-time matches, voice notes, photo sharing, and verified Sri Lankan social discovery.">
+  <meta name="theme-color" content="#FF1A53">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #08090E;
+      --surface: #11131C;
+      --surface-elevated: #171A26;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --primary: #FF1A53;
+      --primary-light: #FF4D79;
+      --primary-gradient: linear-gradient(135deg, #FF1A53 0%, #FF4D79 100%);
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --text-dim: #64748B;
+      --emerald: #10B981;
+      --amber: #F59E0B;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    .bg-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(255, 26, 83, 0.16) 0%, transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(139, 92, 246, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 50% 85%, rgba(255, 77, 121, 0.08) 0%, transparent 45%);
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(8, 9, 14, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+    }
+
+    .brand img {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      box-shadow: 0 6px 18px rgba(255, 26, 83, 0.3);
+    }
+
+    .brand-name {
+      font-size: 26px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: -0.8px;
+      background: linear-gradient(135deg, #FFFFFF 35%, #FF4D79 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      transition: color 0.2s;
+    }
+
+    .nav-links a:hover {
+      color: #FFFFFF;
+    }
+
+    .nav-cta {
+      background: rgba(255, 26, 83, 0.14);
+      border: 1px solid rgba(255, 26, 83, 0.35);
+      color: #FF809F !important;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-weight: 700 !important;
+    }
+
+    .nav-cta:hover {
+      background: rgba(255, 26, 83, 0.24);
+      color: #FFFFFF !important;
+    }
+
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 40px 20px 80px;
+    }
+
+    /* Hero */
+    .hero {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 44px;
+      align-items: center;
+      padding: 20px 0 64px;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 26, 83, 0.12);
+      border: 1px solid rgba(255, 26, 83, 0.32);
+      color: #FF85A3;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .pill-live {
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.3);
+      color: #6EE7B7;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+    }
+
+    h1 {
+      font-size: clamp(34px, 5vw, 54px);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -1.4px;
+      margin-bottom: 18px;
+    }
+
+    .gradient-text {
+      background: linear-gradient(135deg, #FF1A53 0%, #FF6B93 60%, #FDE047 130%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      font-size: 17px;
+      color: var(--text-muted);
+      max-width: 540px;
+      margin-bottom: 28px;
+    }
+
+    .download-panel {
+      background: rgba(17, 19, 28, 0.85);
+      border: 1px solid var(--border-strong);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      max-width: 520px;
+    }
+
+    .btn-primary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      width: 100%;
+      background: var(--primary-gradient);
+      color: #FFFFFF;
+      text-decoration: none;
+      padding: 16px 22px;
+      border-radius: 16px;
+      font-weight: 800;
+      font-size: 16px;
+      box-shadow: 0 12px 30px rgba(255, 26, 83, 0.38);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 36px rgba(255, 26, 83, 0.48);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.99);
+    }
+
+    .btn-meta {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0.9;
+      margin-top: 2px;
+    }
+
+    .btn-badge {
+      background: rgba(0, 0, 0, 0.24);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .secondary-actions {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .btn-secondary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: #E2E8F0;
+      text-decoration: none;
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.18s, border-color 0.18s;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: var(--border-strong);
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .meta-strip span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .toast {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #A7F3D0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    /* Phone Preview Card */
+    .phone-stage {
+      display: flex;
+      justify-content: center;
+    }
+
+    .phone-frame {
+      width: 310px;
+      background: linear-gradient(180deg, #171A26 0%, #0D0F16 100%);
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-radius: 40px;
+      padding: 14px;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65), 0 0 60px rgba(255, 26, 83, 0.14);
+      position: relative;
+    }
+
+    .phone-notch {
+      width: 96px;
+      height: 22px;
+      background: #08090E;
+      border-radius: 999px;
+      margin: 0 auto 12px;
+    }
+
+    .phone-screen {
+      background: #0B0D14;
+      border-radius: 28px;
+      padding: 18px 16px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .mock-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .mock-brand {
+      font-size: 20px;
+      font-weight: 900;
+      font-style: italic;
+      background: linear-gradient(135deg, #FFFFFF 30%, #FF1A53);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .mock-chip {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 26, 83, 0.16);
+      color: #FF809F;
+    }
+
+    .mock-profile {
+      background: linear-gradient(160deg, rgba(255, 26, 83, 0.24) 0%, rgba(30, 41, 59, 0.7) 55%, #11131C 100%);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 22px;
+      padding: 20px 16px;
+      margin-bottom: 14px;
+      min-height: 210px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .mock-avatar {
+      width: 68px;
+      height: 68px;
+      border-radius: 20px;
+      background: var(--primary-gradient);
+      display: grid;
+      place-items: center;
+      font-size: 30px;
+      box-shadow: 0 12px 26px rgba(255, 26, 83, 0.35);
+    }
+
+    .mock-verified {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #93C5FD;
+      background: rgba(59, 130, 246, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      width: fit-content;
+      margin-bottom: 8px;
+    }
+
+    .mock-name {
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .mock-loc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .mock-actions {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .mock-btn {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .mock-btn.like {
+      background: var(--primary-gradient);
+      border: none;
+      box-shadow: 0 8px 20px rgba(255, 26, 83, 0.4);
+    }
+
+    /* Sections */
+    .section {
+      margin-top: 56px;
+    }
+
+    .section-head {
+      margin-bottom: 24px;
+    }
+
+    .section-kicker {
+      color: var(--primary-light);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .section-title {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.6px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+
+    .card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: rgba(255, 26, 83, 0.12);
+      border: 1px solid rgba(255, 26, 83, 0.24);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      margin-bottom: 14px;
+    }
+
+    .card h3 {
+      font-size: 16.5px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .card p {
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    /* Steps */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .step-num {
+      display: inline-flex;
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--primary-gradient);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .notice-box {
+      margin-top: 18px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.28);
+      border-radius: 16px;
+      padding: 16px 20px;
+      color: #FDE68A;
+      font-size: 13.5px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    /* FAQ */
+    .faq-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 15px;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    summary::after {
+      content: '+';
+      font-size: 20px;
+      color: var(--primary-light);
+      font-weight: 700;
+    }
+
+    details[open] summary::after {
+      content: '−';
+    }
+
+    details p {
+      margin-top: 10px;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    footer {
+      position: relative;
+      z-index: 1;
+      border-top: 1px solid var(--border);
+      padding: 28px 20px 44px;
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+
+    footer a {
+      color: var(--text-muted);
+      text-decoration: none;
+      margin: 0 10px;
+    }
+
+    footer a:hover {
+      color: #FFFFFF;
+    }
+
+    @media (max-width: 900px) {
+      .hero {
+        grid-template-columns: 1fr;
+        text-align: left;
+        padding-bottom: 40px;
+      }
+      .phone-stage {
+        order: -1;
+      }
+      .phone-frame {
+        width: 280px;
+      }
+      .grid-3, .steps-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .nav-links .hide-mobile {
+        display: none;
+      }
+      .secondary-actions {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header>
+    <div class="nav-wrap">
+      <a href="/" class="brand">
+        <img src="/icon.png" alt="Yaalu App Icon">
+        <span class="brand-name">Yaalu</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features" class="hide-mobile">Features</a>
+        <a href="#install-guide" class="hide-mobile">Install Guide</a>
+        <a href="/privacy" class="hide-mobile">Privacy</a>
+        <a href="/terms" class="hide-mobile">Terms</a>
+        <a href="/download-apk" class="nav-cta" id="nav-download-link">Download APK</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="pill-row">
+          <span class="pill" id="version-pill">🚀 Version 1.0.17 • Android APK</span>
+          <span class="pill pill-live"><span class="dot"></span> Cloud Server Online</span>
+        </div>
+
+        <h1>Meet, Vibe &amp; <span class="gradient-text">Connect</span> Across Sri Lanka</h1>
+        <p class="hero-sub">
+          Download the official Yaalu Android app directly. Enjoy instant matches, real-time chat, voice notes, photo sharing, and verified Sri Lankan profiles.
+        </p>
+
+        <div class="download-panel">
+          <a href="/download-apk" class="btn-primary" id="primary-download-btn">
+            <div>
+              <span id="primary-btn-title">Download Yaalu for Android</span>
+              <span class="btn-meta" id="primary-btn-meta">v1.0.17 • 64-bit Recommended • Signed Production APK</span>
+            </div>
+            <span class="btn-badge" id="primary-size-badge">40.0 MB ↓</span>
+          </a>
+
+          <div class="secondary-actions">
+            <a href="/download-apk?arch=32" class="btn-secondary" id="legacy-download-btn">
+              <span>📱 32-bit APK (Older Phones)</span>
+              <span id="legacy-size-text" style="color: var(--text-muted); font-weight: 600;">39.4 MB</span>
+            </a>
+            <button type="button" class="btn-secondary" id="copy-link-btn">🔗 Copy Link</button>
+          </div>
+
+          <div class="toast" id="copy-toast">✅ Download page link copied! Share it on WhatsApp or open on your Android phone.</div>
+
+          <div class="meta-strip">
+            <span>🛡️ Signed &amp; Verified Build</span>
+            <span>📲 Android 7.0+ Supported</span>
+            <span>🇱🇰 Notify.lk SMS OTP</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone-stage">
+        <div class="phone-frame" aria-hidden="true">
+          <div class="phone-notch"></div>
+          <div class="phone-screen">
+            <div class="mock-header">
+              <span class="mock-brand">Yaalu</span>
+              <span class="mock-chip">Colombo • Nearby</span>
+            </div>
+            <div class="mock-profile">
+              <div class="mock-avatar">💖</div>
+              <div>
+                <div class="mock-verified">✓ Verified Profile</div>
+                <div class="mock-name">Nethmi, 23</div>
+                <div class="mock-loc">Coffee lover • Colombo 07 • 2 km away</div>
+              </div>
+            </div>
+            <div class="mock-actions">
+              <div class="mock-btn">✕</div>
+              <div class="mock-btn">⭐</div>
+              <div class="mock-btn like">❤️</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="section-head">
+        <div class="section-kicker">Why Yaalu</div>
+        <h2 class="section-title">Built for fast, authentic connections</h2>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-icon">⚡</div>
+          <h3>Instant Matches &amp; Chat</h3>
+          <p>Real-time Socket.io messaging with live delivery, typing status, and instant match notifications.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🎙️</div>
+          <h3>Voice Notes &amp; Photos</h3>
+          <p>Record crisp voice messages and share gallery or camera photos with built-in privacy blur controls.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🔒</div>
+          <h3>Zero-Trust Security</h3>
+          <p>Encrypted JWT sessions, Notify.lk phone OTP verification, profile reporting, and AI selfie verification.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🌏</div>
+          <h3>Discovery &amp; Passport</h3>
+          <p>Filter by distance, age, and vibe across Sri Lanka or switch cities anytime with Passport mode.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">🏦</div>
+          <h3>Local VIP Payments</h3>
+          <p>Upgrade seamlessly via Seylan Bank transfer or PayHere without needing international cards.</p>
+        </div>
+        <div class="card">
+          <div class="card-icon">☁️</div>
+          <h3>Cloud-Backed Persistence</h3>
+          <p>Hosted on HTTPS/WSS with Neon Cloud PostgreSQL so your matches, profile, and chats stay safely synced.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install-guide">
+      <div class="section-head">
+        <div class="section-kicker">Quick Setup</div>
+        <h2 class="section-title">How to install the APK on Android</h2>
+      </div>
+
+      <div class="steps-grid">
+        <div class="card">
+          <span class="step-num">1</span>
+          <h3>Download the APK</h3>
+          <p>Tap <strong>Download Yaalu for Android</strong> above. Most modern phones use the 64-bit APK; choose 32-bit for older devices.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">2</span>
+          <h3>Allow Browser Install</h3>
+          <p>Open the downloaded <code>.apk</code> file. If prompted, tap <strong>Settings</strong> and toggle on <strong>Allow from this source</strong> for Chrome or Files.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">3</span>
+          <h3>Install &amp; Sign In</h3>
+          <p>Tap <strong>Install</strong>, open Yaalu, verify your Sri Lankan phone number via SMS OTP, and start matching.</p>
+        </div>
+      </div>
+
+      <div class="notice-box">
+        <span>⚠️</span>
+        <div>
+          <strong>Upgrading from an older debug/test build?</strong> Uninstall the older test app first before installing this signed production APK so Android does not show an <em>"App not installed"</em> signature conflict.
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="section-head">
+        <div class="section-kicker">Help &amp; FAQ</div>
+        <h2 class="section-title">Common installation questions</h2>
+      </div>
+
+      <div class="faq-list">
+        <details>
+          <summary>Which APK should I download — 64-bit or 32-bit?</summary>
+          <p>Almost all Android phones released in the last 6+ years are 64-bit (ARM64) and should use the main <strong>Download Yaalu for Android</strong> button. Only choose the 32-bit APK if you get an incompatibility error on an older budget phone.</p>
+        </details>
+        <details>
+          <summary>Why does Android ask to "Allow from this source"?</summary>
+          <p>Because you are installing directly from our official website rather than Google Play. Once you enable permission for your browser for this install, Android installs the signed APK safely.</p>
+        </details>
+        <details>
+          <summary>Android says "App not installed as package conflicts with an existing package"</summary>
+          <p>An older debug or differently signed version of Yaalu is already on your phone. Uninstall that previous version first, then tap the downloaded APK again.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p style="margin-bottom: 10px;">&copy; <span id="year">2026</span> Yaalu Dating &amp; Social Discovery. All rights reserved.</p>
+    <div>
+      <a href="/privacy">Privacy Policy</a> &bull;
+      <a href="/terms">Terms of Service</a> &bull;
+      <a href="/delete-account">Account Deletion</a> &bull;
+      <a href="mailto:support@yaalu.lk">support@yaalu.lk</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var yearEl = document.getElementById('year');
+      if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+      var copyBtn = document.getElementById('copy-link-btn');
+      var toast = document.getElementById('copy-toast');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          var shareUrl = window.location.origin + '/download';
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(shareUrl).then(showToast).catch(fallbackCopy);
+          } else {
+            fallbackCopy();
+          }
+          function fallbackCopy() {
+            window.prompt('Copy Yaalu download link:', shareUrl);
+          }
+          function showToast() {
+            if (!toast) return;
+            toast.style.display = 'block';
+            setTimeout(function () {
+              toast.style.display = 'none';
+            }, 3500);
+          }
+        });
+      }
+
+      fetch('/api/v1/release-info')
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data || !data.version) return;
+          var v = data.version;
+          var pill = document.getElementById('version-pill');
+          if (pill) pill.textContent = '🚀 Version ' + v + ' • Android APK';
+
+          var title = document.getElementById('primary-btn-title');
+          var meta = document.getElementById('primary-btn-meta');
+          var sizeBadge = document.getElementById('primary-size-badge');
+          var primaryBtn = document.getElementById('primary-download-btn');
+          var legacyBtn = document.getElementById('legacy-download-btn');
+          var legacySize = document.getElementById('legacy-size-text');
+          var navLink = document.getElementById('nav-download-link');
+
+          if (title) title.textContent = 'Download Yaalu v' + v + ' APK';
+          if (meta) meta.textContent = 'v' + v + ' • 64-bit Recommended • Signed Production APK';
+          if (sizeBadge && data.arm64 && data.arm64.sizeMb) {
+            sizeBadge.textContent = data.arm64.sizeMb + ' MB ↓';
+          }
+          if (legacySize && data.arm32 && data.arm32.sizeMb) {
+            legacySize.textContent = data.arm32.sizeMb + ' MB';
+          }
+          var ts = Date.now();
+          if (primaryBtn) primaryBtn.href = '/download-apk?v=' + encodeURIComponent(v) + '&t=' + ts;
+          if (navLink) navLink.href = '/download-apk?v=' + encodeURIComponent(v) + '&t=' + ts;
+          if (legacyBtn) legacyBtn.href = '/download-apk?arch=32&v=' + encodeURIComponent(v) + '&t=' + ts;
+        })
+        .catch(function () {});
+    })();
+  </script>
+</body>
+</html>
