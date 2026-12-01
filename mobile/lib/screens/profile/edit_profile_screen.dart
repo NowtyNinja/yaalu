@@ -204,7 +204,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _pickAndUploadPhoto(int index, bool fromCamera) async {
     try {
       final String? pickedPath = fromCamera
-          ? await NativeImagePicker.takePhoto()
+          ? await NativeImagePicker.takePhoto(frontCamera: false)
           : await NativeImagePicker.pickFromGallery();
 
       if (pickedPath == null || pickedPath.isEmpty) return;

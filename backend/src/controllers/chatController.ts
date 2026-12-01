@@ -4,7 +4,7 @@ import { db } from '../database/store';
 import { sendSuccess, sendError } from '../utils/response';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logger } from '../utils/logger';
-import { broadcastNewMessage, broadcastTyping } from '../sockets/chatSocket';
+import { broadcastNewMessage, broadcastTyping, sendUserNotification } from '../sockets/chatSocket';
 
 // Send Message Schema
 export const sendMessageSchema = z.object({
@@ -51,10 +51,26 @@ export class ChatController {
       // Respond immediately to sender
       sendSuccess(res, message, 'Message sent', 201);
 
-      // If counterpart is demo user, simulate conversational reply
+      // Notify counterpart via push notification queue + WebSocket
       const match = db.matches.get(matchId);
       if (match) {
         const receiverId = match.user1Id === senderId ? match.user2Id : match.user1Id;
+        const senderProfile = db.getProfileByUserId(senderId);
+        const msgPreview = isVoiceNote
+          ? '🎤 Voice message'
+          : mediaUrl && (!content || content === '[Photo]')
+            ? '📸 Sent you a photo'
+            : content;
+
+        sendUserNotification(receiverId, {
+          type: 'NEW_MESSAGE',
+          matchId,
+          senderName: senderProfile?.displayName || 'Someone',
+          title: `${senderProfile?.displayName || 'Someone'} 💕`,
+          preview: msgPreview,
+          body: msgPreview,
+        });
+
         if (db.demoUserIds.has(receiverId)) {
           setTimeout(() => {
             broadcastTyping(matchId, true);
@@ -72,6 +88,16 @@ export class ChatController {
             const autoReply = replies[Math.floor(Math.random() * replies.length)];
             const replyMsg = db.addMessage(matchId, receiverId, autoReply);
             broadcastNewMessage(matchId, replyMsg);
+
+            const demoProfile = db.getProfileByUserId(receiverId);
+            sendUserNotification(senderId, {
+              type: 'NEW_MESSAGE',
+              matchId,
+              senderName: demoProfile?.displayName || 'Match',
+              title: `${demoProfile?.displayName || 'Match'} 💕`,
+              preview: autoReply,
+              body: autoReply,
+            });
           }, 1800);
         }
       }
@@ -104,6 +130,28 @@ export class ChatController {
         duration: req.body.duration || '0:05',
       },
       'Voice note uploaded successfully',
+      201
+    );
+  }
+
+  // Upload Chat Photo File
+  public static async uploadPhoto(req: AuthenticatedRequest, res: Response): Promise<void> {
+    if (!req.file) {
+      sendError(res, 'No photo file provided', 400);
+      return;
+    }
+
+    const relativeUrl = `/uploads/photos/${req.file.filename}`;
+    const fullUrl = `${req.protocol}://${req.get('host')}${relativeUrl}`;
+    logger.info(`Chat photo uploaded: [${req.file.filename}] (${req.file.size} bytes)`);
+
+    sendSuccess(
+      res,
+      {
+        photoUrl: relativeUrl,
+        fullUrl,
+      },
+      'Chat photo uploaded successfully',
       201
     );
   }

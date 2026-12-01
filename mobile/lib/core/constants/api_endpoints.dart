@@ -40,6 +40,7 @@ class ApiEndpoints {
   // Real-time Chat & Matches
   static String get matches => '$baseUrl/chat/matches';
   static String get messages => '$baseUrl/chat/messages';
+  static String get uploadChatPhoto => '$baseUrl/chat/upload-photo';
   static String matchMessages(String matchId) => '$baseUrl/chat/matches/$matchId/messages';
   static String toggleBlur(String messageId) => '$baseUrl/chat/messages/$messageId/toggle-blur';
 
@@ -56,6 +57,10 @@ class ApiEndpoints {
   // AI Verification
   static String get submitVerification => '$baseUrl/verification/submit';
   static String get verificationStatus => '$baseUrl/verification/status';
+
+  // Push Notifications Queue
+  static String get pendingNotifications => '$baseUrl/notifications/pending?ack=1';
+  static String get ackNotifications => '$baseUrl/notifications/ack';
 
   // Master Admin API
   static String get adminLogin => '$baseUrl/admin/login';

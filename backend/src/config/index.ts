@@ -20,8 +20,8 @@ export const config = {
 
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000', 10),
-    maxRequests: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '200', 10),
-    authMax: parseInt(process.env.AUTH_RATE_LIMIT_MAX || '10', 10),
+    maxRequests: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '1500', 10),
+    authMax: parseInt(process.env.AUTH_RATE_LIMIT_MAX || '20', 10),
   },
 
   payhere: {

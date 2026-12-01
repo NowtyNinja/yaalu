@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/api_endpoints.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/native_audio_service.dart';
+import '../../core/services/native_image_picker.dart';
 import '../../models/match_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
@@ -29,7 +32,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   // Audio Playback State
   String? _playingMessageId;
+  bool _isLoadingAudio = false;
   StreamSubscription? _audioCompleteSub;
+  StreamSubscription? _audioErrorSub;
 
   @override
   void initState() {
@@ -37,7 +42,24 @@ class _ConversationScreenState extends State<ConversationScreen> {
     NativeAudioService.init();
     _audioCompleteSub = NativeAudioService.onAudioCompleted.listen((path) {
       if (mounted) {
-        setState(() => _playingMessageId = null);
+        setState(() {
+          _playingMessageId = null;
+          _isLoadingAudio = false;
+        });
+      }
+    });
+    _audioErrorSub = NativeAudioService.onAudioError.listen((_) {
+      if (mounted) {
+        setState(() {
+          _playingMessageId = null;
+          _isLoadingAudio = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not play audio file.'),
+            backgroundColor: AppColors.passRed,
+          ),
+        );
       }
     });
 
@@ -50,6 +72,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void dispose() {
     _recordTimer?.cancel();
     _audioCompleteSub?.cancel();
+    _audioErrorSub?.cancel();
     NativeAudioService.stopAudio();
     _messageController.dispose();
     super.dispose();
@@ -72,13 +95,32 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // Start Real Voice Recording
   void _startVoiceRecording() async {
     final hasPerm = await NativeAudioService.requestPermission();
-    if (!hasPerm && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Microphone permission is required to record voice notes.')),
-      );
+    if (!hasPerm) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Microphone permission is required to record voice notes.'),
+            backgroundColor: AppColors.passRed,
+          ),
+        );
+      }
+      return;
     }
 
     final path = await NativeAudioService.startRecording();
+    if (path == null || path.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not start microphone recording. Please try again.'),
+            backgroundColor: AppColors.passRed,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
     setState(() {
       _isRecording = true;
       _recordSeconds = 0;
@@ -97,6 +139,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _cancelVoiceRecording() async {
     _recordTimer?.cancel();
     await NativeAudioService.cancelRecording();
+    if (!mounted) return;
     setState(() {
       _isRecording = false;
       _recordSeconds = 0;
@@ -117,31 +160,50 @@ class _ConversationScreenState extends State<ConversationScreen> {
       final localFile = recResult?.localPath ?? _recordedLocalPath;
       final duration = recResult?.durationSeconds ?? (_recordSeconds > 0 ? _recordSeconds : 1);
 
-      if (localFile != null && localFile.isNotEmpty) {
-        // Upload audio to server
-        final audioUrl = await NativeAudioService.uploadVoiceNote(localFile, duration);
-        final min = duration ~/ 60;
-        final sec = duration % 60;
-        final durationLabel = '$min:${sec.toString().padLeft(2, '0')}';
-
-        await context.read<ChatProvider>().sendMessage(
-              'Voice Note ($durationLabel)',
-              mediaUrl: audioUrl ?? localFile,
-              isVoiceNote: true,
-            );
-      } else {
-        // Fallback demo voice note if hardware recording failed
-        await context.read<ChatProvider>().sendMessage(
-              'Voice Note (0:08)',
-              isVoiceNote: true,
-            );
+      if (localFile == null || localFile.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Recording failed or too short. Hold/record at least 1 second.'),
+              backgroundColor: AppColors.passRed,
+            ),
+          );
+        }
+        return;
       }
-    } catch (_) {
-      // Fallback
+
+      // Upload audio to server
+      final audioUrl = await NativeAudioService.uploadVoiceNote(localFile, duration);
+      if (audioUrl == null || audioUrl.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Failed to upload voice note. Please check your internet connection.'),
+              backgroundColor: AppColors.passRed,
+            ),
+          );
+        }
+        return;
+      }
+
+      final min = duration ~/ 60;
+      final sec = duration % 60;
+      final durationLabel = '$min:${sec.toString().padLeft(2, '0')}';
+
       await context.read<ChatProvider>().sendMessage(
-            'Voice Note (0:06)',
+            'Voice Note ($durationLabel)',
+            mediaUrl: audioUrl,
             isVoiceNote: true,
           );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Error sending voice note. Please try again.'),
+            backgroundColor: AppColors.passRed,
+          ),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -157,29 +219,298 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _togglePlayAudio(MessageModel msg) async {
     if (_playingMessageId == msg.id) {
       await NativeAudioService.stopAudio();
-      setState(() => _playingMessageId = null);
+      setState(() {
+        _playingMessageId = null;
+        _isLoadingAudio = false;
+      });
       return;
     }
 
     final audioPath = msg.mediaUrl ?? '';
-    if (audioPath.isNotEmpty) {
-      setState(() => _playingMessageId = msg.id);
-      final ok = await NativeAudioService.playAudio(audioPath);
+    if (audioPath.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Voice recording file is missing for this message.'),
+          backgroundColor: AppColors.passRed,
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _playingMessageId = msg.id;
+      _isLoadingAudio = true;
+    });
+
+    final ok = await NativeAudioService.playAudio(audioPath);
+    if (!mounted) return;
+
+    if (!ok) {
+      setState(() {
+        _playingMessageId = null;
+        _isLoadingAudio = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to play voice message. Please check your connection or volume.'),
+          backgroundColor: AppColors.passRed,
+        ),
+      );
+    } else {
+      setState(() => _isLoadingAudio = false);
+    }
+  }
+
+  // Pick & Send Photo in Chat
+  void _showPhotoPickerOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.borderLight,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Send Photo',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.coralLight,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.photo_library_rounded, color: AppColors.coral),
+                ),
+                title: const Text('Choose from Gallery', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Select an existing photo from your phone'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickAndPreviewPhoto(fromCamera: false);
+                },
+              ),
+              const SizedBox(height: 6),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE0F2FE),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.camera_alt_rounded, color: AppColors.superLikeBlue),
+                ),
+                title: const Text('Take a Photo', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Capture a photo using your camera'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickAndPreviewPhoto(fromCamera: true);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickAndPreviewPhoto({required bool fromCamera}) async {
+    final path = fromCamera
+        ? await NativeImagePicker.takePhoto(frontCamera: false)
+        : await NativeImagePicker.pickFromGallery();
+    if (path == null || path.isEmpty || !mounted) return;
+
+    final captionCtrl = TextEditingController();
+    bool blurForPrivacy = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 16,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.borderLight,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Preview Photo',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+              ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Image.file(
+                  File(path),
+                  height: 240,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                activeColor: AppColors.coral,
+                title: const Text('Blur photo for privacy', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                subtitle: const Text('Recipient taps to reveal', style: TextStyle(fontSize: 11.5)),
+                value: blurForPrivacy,
+                onChanged: (v) => setModalState(() => blurForPrivacy = v),
+              ),
+              TextField(
+                controller: captionCtrl,
+                decoration: InputDecoration(
+                  hintText: 'Add a caption (optional)...',
+                  fillColor: AppColors.surface,
+                  filled: true,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.coral),
+                      onPressed: () {
+                        final caption = captionCtrl.text.trim();
+                        Navigator.pop(ctx);
+                        _uploadAndSendPhoto(path, caption, blurForPrivacy);
+                      },
+                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                      label: const Text('Send Photo', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _uploadAndSendPhoto(String localPath, String caption, bool isBlurred) async {
+    if (_isSending) return;
+    setState(() => _isSending = true);
+
+    try {
+      final uploadRes = await ApiService.uploadMultipart(
+        ApiEndpoints.uploadChatPhoto,
+        localPath,
+        fieldName: 'photo',
+      );
+      final photoUrl = uploadRes['data']?['photoUrl']?.toString() ?? '';
+      if (photoUrl.isEmpty) {
+        throw Exception('Photo upload failed');
+      }
+
+      if (!mounted) return;
+      final ok = await context.read<ChatProvider>().sendMessage(
+            caption.isEmpty ? '[Photo]' : caption,
+            mediaUrl: photoUrl,
+            isVoiceNote: false,
+            isBlurred: isBlurred,
+          );
       if (!ok && mounted) {
-        setState(() => _playingMessageId = null);
+        throw Exception('Message delivery failed');
+      }
+    } catch (e) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Playing simulated audio message...')),
+          SnackBar(
+            content: Text('Failed to send photo: ${e.toString().replaceAll('Exception: ', '')}'),
+            backgroundColor: AppColors.passRed,
+          ),
         );
       }
-    } else {
-      // Demo voice note audio feedback
-      setState(() => _playingMessageId = msg.id);
-      Timer(const Duration(seconds: 4), () {
-        if (mounted && _playingMessageId == msg.id) {
-          setState(() => _playingMessageId = null);
-        }
-      });
+    } finally {
+      if (mounted) setState(() => _isSending = false);
     }
+  }
+
+  void _openFullScreenPhoto(String imageUrl) {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: EdgeInsets.zero,
+        child: Stack(
+          children: [
+            Center(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: Image.network(
+                  imageUrl,
+                  fit: BoxFit.contain,
+                  loadingBuilder: (_, child, progress) {
+                    if (progress == null) return child;
+                    return const CircularProgressIndicator(color: Colors.white);
+                  },
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.broken_image_rounded,
+                    color: Colors.white54,
+                    size: 64,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 40,
+              right: 16,
+              child: IconButton(
+                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                icon: const Icon(Icons.close_rounded, color: Colors.white, size: 28),
+                onPressed: () => Navigator.pop(ctx),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _showReportDialog() {
@@ -591,9 +922,24 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget _buildNormalInputBar() {
     return Row(
       children: [
+        // Photo Attachment Button
+        GestureDetector(
+          onTap: _isSending ? null : _showPhotoPickerOptions,
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE0F2FE),
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.superLikeBlue.withValues(alpha: 0.25)),
+            ),
+            child: const Icon(Icons.photo_camera_rounded, color: AppColors.superLikeBlue, size: 21),
+          ),
+        ),
+        const SizedBox(width: 8),
+
         // Voice Note Mic Button (Tapping starts recording)
         GestureDetector(
-          onTap: _startVoiceRecording,
+          onTap: _isSending ? null : _startVoiceRecording,
           child: Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -601,10 +947,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.coral.withValues(alpha: 0.2)),
             ),
-            child: const Icon(Icons.mic_rounded, color: AppColors.coral, size: 22),
+            child: const Icon(Icons.mic_rounded, color: AppColors.coral, size: 21),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
 
         // Text input field
         Expanded(
@@ -736,16 +1082,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  // Modern Message Bubble (Text & Voice Notes)
+  // Modern Message Bubble (Text, Photos & Voice Notes)
   Widget _buildMessageBubble(MessageModel msg, bool isMe) {
     final isPlayingThis = _playingMessageId == msg.id;
+    final hasPhoto = !msg.isVoiceNote && msg.mediaUrl != null && msg.mediaUrl!.isNotEmpty;
+    final resolvedPhotoUrl = hasPhoto ? ApiEndpoints.resolveImageUrl(msg.mediaUrl!) : '';
+    final showCaption = msg.content.isNotEmpty && msg.content != '[Photo]' && msg.content != '📷 Photo';
 
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 5),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+        padding: hasPhoto
+            ? const EdgeInsets.all(6)
+            : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
         decoration: BoxDecoration(
           gradient: isMe ? AppColors.coralGradient : null,
           color: isMe ? null : Colors.white,
@@ -777,11 +1128,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
                         color: isMe ? Colors.white : AppColors.coralLight,
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(
-                        isPlayingThis ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        color: isMe ? AppColors.coral : AppColors.coral,
-                        size: 22,
-                      ),
+                      child: (isPlayingThis && _isLoadingAudio)
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.coral),
+                            )
+                          : Icon(
+                              isPlayingThis ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                              color: AppColors.coral,
+                              size: 22,
+                            ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -811,7 +1168,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        isPlayingThis ? 'Playing...' : msg.content.replaceAll('Voice Note', '').replaceAll('(', '').replaceAll(')', '').trim(),
+                        isPlayingThis
+                            ? (_isLoadingAudio ? 'Loading...' : 'Playing...')
+                            : msg.content.replaceAll('Voice Note', '').replaceAll('(', '').replaceAll(')', '').trim(),
                         style: TextStyle(
                           color: isMe ? Colors.white70 : AppColors.textSecondary,
                           fontSize: 11,
@@ -822,15 +1181,102 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   ),
                 ],
               )
-            : Text(
-                msg.content,
-                style: TextStyle(
-                  color: isMe ? Colors.white : AppColors.textPrimary,
-                  fontSize: 15,
-                  height: 1.35,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+            : hasPhoto
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          if (msg.isBlurred) {
+                            context.read<ChatProvider>().toggleBlur(msg.id);
+                          } else {
+                            _openFullScreenPhoto(resolvedPhotoUrl);
+                          }
+                        },
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Image.network(
+                                resolvedPhotoUrl,
+                                width: 220,
+                                height: 220,
+                                fit: BoxFit.cover,
+                                loadingBuilder: (_, child, progress) {
+                                  if (progress == null) return child;
+                                  return Container(
+                                    width: 220,
+                                    height: 220,
+                                    color: Colors.black12,
+                                    child: const Center(
+                                      child: CircularProgressIndicator(color: AppColors.coral, strokeWidth: 2),
+                                    ),
+                                  );
+                                },
+                                errorBuilder: (_, __, ___) => Container(
+                                  width: 220,
+                                  height: 160,
+                                  color: Colors.black12,
+                                  child: const Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.broken_image_rounded, color: Colors.white70, size: 34),
+                                      SizedBox(height: 6),
+                                      Text('Photo unavailable', style: TextStyle(fontSize: 11, color: Colors.white70)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (msg.isBlurred)
+                                Positioned.fill(
+                                  child: BackdropFilter(
+                                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                                    child: Container(
+                                      color: Colors.black.withValues(alpha: 0.35),
+                                      child: const Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.visibility_off_rounded, color: Colors.white, size: 30),
+                                          SizedBox(height: 6),
+                                          Text(
+                                            'Tap to view photo',
+                                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (showCaption)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                          child: Text(
+                            msg.content,
+                            style: TextStyle(
+                              color: isMe ? Colors.white : AppColors.textPrimary,
+                              fontSize: 14.5,
+                              height: 1.35,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                    ],
+                  )
+                : Text(
+                    msg.content,
+                    style: TextStyle(
+                      color: isMe ? Colors.white : AppColors.textPrimary,
+                      fontSize: 15,
+                      height: 1.35,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
       ),
     );
   }

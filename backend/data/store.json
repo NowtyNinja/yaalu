@@ -19,6 +19,26 @@
         "createdAt": "2026-11-23T05:07:31.940Z",
         "updatedAt": "2026-11-23T05:07:31.940Z"
       }
+    ],
+    [
+      "78679954-4000-4000-8000-000000000001",
+      {
+        "id": "78679954-4000-4000-8000-000000000001",
+        "phone": "+94786799544",
+        "email": "owner@yaalu.lk",
+        "role": "admin",
+        "isBanned": false,
+        "isDeleted": false,
+        "subscriptionTier": "vip_annual",
+        "subscriptionExpiresAt": null,
+        "dailySwipeCount": 0,
+        "lastSwipeReset": "2026-11-25T03:04:55.650Z",
+        "superLikesRemaining": 999,
+        "freeTrialUsed": false,
+        "blockedUserIds": [],
+        "createdAt": "2026-11-25T03:04:55.650Z",
+        "updatedAt": "2026-11-25T03:04:55.650Z"
+      }
     ]
   ],
   "profiles": [
@@ -55,6 +75,40 @@
         "lastActive": "2026-11-23T05:07:31.940Z",
         "createdAt": "2026-11-23T05:07:31.940Z"
       }
+    ],
+    [
+      "78679954-4000-4000-8000-000000000001",
+      {
+        "id": "9d23573c-7762-4227-8c32-890f5e89896a",
+        "userId": "78679954-4000-4000-8000-000000000001",
+        "displayName": "Ushara",
+        "age": 21,
+        "birthDate": "2003-01-01",
+        "gender": "other",
+        "interestedIn": [
+          "female",
+          "male"
+        ],
+        "bio": "Yaalu Platform Owner",
+        "photos": [
+          "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80"
+        ],
+        "interests": [],
+        "datingIntention": "dating",
+        "homeDistrict": "Colombo",
+        "location": {
+          "latitude": 6.9271,
+          "longitude": 79.8612,
+          "city": "Colombo",
+          "country": "Sri Lanka",
+          "isPassportActive": false
+        },
+        "isStealthMode": false,
+        "verificationStatus": "verified",
+        "boostedUntil": null,
+        "lastActive": "2026-11-25T03:04:55.650Z",
+        "createdAt": "2026-11-25T03:04:55.650Z"
+      }
     ]
   ],
   "matches": [],
@@ -64,5 +118,34 @@
   "reports": [],
   "dateRatings": [],
   "demoUserIds": [],
-  "savedAt": "2026-11-23T05:07:32.446Z"
+  "staffMembers": [
+    [
+      "staff-owner",
+      {
+        "id": "staff-owner",
+        "name": "Ushara (Owner & Founder)",
+        "phone": "+94786799544",
+        "username": "owner",
+        "role": "super_admin",
+        "password": "admin123",
+        "createdAt": "2026-11-25T03:04:55.646Z",
+        "isActive": true
+      }
+    ],
+    [
+      "staff-admin",
+      {
+        "id": "staff-admin",
+        "name": "Yaalu Head Moderator",
+        "phone": "+94770000000",
+        "username": "admin",
+        "role": "admin",
+        "password": "admin123",
+        "createdAt": "2026-11-25T03:04:55.647Z",
+        "isActive": true
+      }
+    ]
+  ],
+  "pendingNotifications": [],
+  "savedAt": "2026-11-25T03:04:56.643Z"
 }

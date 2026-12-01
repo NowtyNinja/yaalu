@@ -1,8 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/notification_service.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/chat_provider.dart';
+import '../../providers/vip_provider.dart';
 import '../discovery/discovery_screen.dart';
 import '../search/search_screen.dart';
 import '../chat/chat_list_screen.dart';
+import '../chat/conversation_screen.dart';
 import '../vip/vip_paywall_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -15,6 +22,8 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _currentIndex = 0;
+  StreamSubscription<Map<String, dynamic>>? _notifSub;
+  StreamSubscription<Map<String, dynamic>>? _notifTapSub;
 
   final List<Widget> _screens = const [
     DiscoveryScreen(),
@@ -23,6 +32,73 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     VipPaywallScreen(),
     ProfileScreen(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _notifSub = NotificationService.onNotification.listen((data) {
+      if (!mounted) return;
+      final type = data['type']?.toString() ?? '';
+      if (type == 'NEW_MATCH' || type == 'NEW_MESSAGE') {
+        context.read<ChatProvider>().fetchMatches();
+      } else if (type == 'NEW_LIKE' || type == 'NEW_SUPERLIKE') {
+        final auth = context.read<AuthProvider>();
+        if (auth.canSeeWhoLikedMe) {
+          context.read<VipProvider>().fetchWhoLikedMe();
+        }
+      }
+    });
+
+    _notifTapSub = NotificationService.onNotificationTap.listen(_handleNotificationTap);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final auth = context.read<AuthProvider>();
+      if (auth.canSeeWhoLikedMe) {
+        context.read<VipProvider>().fetchWhoLikedMe();
+      }
+      await NotificationService.checkInitialNotificationTap();
+      final pendingTap = NotificationService.consumePendingTap();
+      if (pendingTap != null && mounted) {
+        await _handleNotificationTap(pendingTap);
+      }
+      await NotificationService.fetchPendingNotifications();
+    });
+  }
+
+  Future<void> _handleNotificationTap(Map<String, dynamic> data) async {
+    if (!mounted) return;
+    final type = data['type']?.toString() ?? '';
+    final matchId = data['matchId']?.toString() ?? '';
+    if (type == 'NEW_LIKE' || type == 'NEW_SUPERLIKE' || type == 'VIP_ACTIVATED') {
+      setState(() => _currentIndex = 3);
+      final auth = context.read<AuthProvider>();
+      if (auth.canSeeWhoLikedMe) {
+        context.read<VipProvider>().fetchWhoLikedMe();
+      }
+    } else if (type == 'NEW_MATCH' || type == 'NEW_MESSAGE') {
+      final chat = context.read<ChatProvider>();
+      await chat.fetchMatches();
+      if (!mounted) return;
+      if (matchId.isNotEmpty) {
+        final match = chat.matches.where((m) => m.id == matchId).firstOrNull;
+        if (match != null) {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => ConversationScreen(match: match)),
+          );
+          return;
+        }
+      }
+      setState(() => _currentIndex = 2);
+    }
+  }
+
+  @override
+  void dispose() {
+    _notifSub?.cancel();
+    _notifTapSub?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

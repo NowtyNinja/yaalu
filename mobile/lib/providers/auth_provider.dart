@@ -5,6 +5,7 @@ import '../core/services/api_service.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/security/secure_storage.dart';
 import '../core/services/socket_service.dart';
+import '../core/services/notification_service.dart';
 
 class AuthProvider with ChangeNotifier {
   UserModel? _user;
@@ -35,6 +36,7 @@ class AuthProvider with ChangeNotifier {
       final data = res['data'];
       _user = UserModel.fromJson(data['user']);
       _profile = ProfileModel.fromJson(data['profile']);
+      await NotificationService.syncAuthSession(token);
       await SocketService.connect();
       notifyListeners();
       return true;
@@ -89,6 +91,7 @@ class AuthProvider with ChangeNotifier {
         userId: _user!.id,
       );
 
+      await NotificationService.syncAuthSession(tokens['accessToken']);
       await SocketService.connect();
 
       _setLoading(false);
@@ -126,6 +129,7 @@ class AuthProvider with ChangeNotifier {
     } catch (_) {}
 
     await SecureStorageService.clearAll();
+    await NotificationService.clearAuthSession();
     SocketService.disconnect();
     _user = null;
     _profile = null;
@@ -138,6 +142,7 @@ class AuthProvider with ChangeNotifier {
     try {
       await ApiService.delete(ApiEndpoints.deleteAccount);
       await SecureStorageService.clearAll();
+      await NotificationService.clearAuthSession();
       SocketService.disconnect();
       _user = null;
       _profile = null;
@@ -183,6 +188,7 @@ class AuthProvider with ChangeNotifier {
         refreshToken: tokens['refreshToken'],
         userId: _user!.id,
       );
+      await NotificationService.syncAuthSession(tokens['accessToken']);
       _setLoading(false);
       notifyListeners();
       return true;
@@ -258,6 +264,7 @@ class AuthProvider with ChangeNotifier {
         refreshToken: tokens['refreshToken'],
         userId: _user!.id,
       );
+      await NotificationService.syncAuthSession(tokens['accessToken']);
       await SocketService.connect();
       _setLoading(false);
       notifyListeners();

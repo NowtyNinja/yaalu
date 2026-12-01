@@ -34,6 +34,40 @@ export function broadcastTyping(matchId: string, isTyping: boolean): void {
   }
 }
 
+export function sendUserNotification(userId: string, notification: {
+  type: string;
+  title?: string;
+  body?: string;
+  matchId?: string;
+  senderName?: string;
+  preview?: string;
+}): void {
+  const title =
+    notification.title ||
+    (notification.type === 'NEW_MATCH'
+      ? "It's a Match! 🎉"
+      : `${notification.senderName || 'Yaalu'} 💕`);
+  const body =
+    notification.body ||
+    notification.preview ||
+    (notification.type === 'NEW_MATCH'
+      ? 'You have a new match on Yaalu!'
+      : 'Sent you a new message');
+
+  const queued = db.queueNotification(userId, {
+    type: notification.type,
+    title,
+    body,
+    preview: notification.preview || body,
+    matchId: notification.matchId,
+    senderName: notification.senderName,
+  });
+
+  if (globalIo) {
+    globalIo.to(`user:${userId}`).emit('push_notification', queued);
+  }
+}
+
 export function initializeSockets(io: SocketIOServer): void {
   globalIo = io;
 
@@ -98,6 +132,13 @@ export function initializeSockets(io: SocketIOServer): void {
       socket.leave(`match:${data.matchId}`);
     });
 
+    // Acknowledge delivered push notifications
+    socket.on('ack_notifications', (data: { ids?: string[] }) => {
+      if (data && Array.isArray(data.ids)) {
+        db.ackNotifications(userId, data.ids);
+      }
+    });
+
     // Typing Indicators
     socket.on('typing_start', (data: { matchId: string }) => {
       socket.to(`match:${data.matchId}`).emit('user_typing', {
@@ -145,12 +186,15 @@ export function initializeSockets(io: SocketIOServer): void {
           // Notify receiver in their personal notification room if they are not inside chat screen
           const receiverId = match.user1Id === userId ? match.user2Id : match.user1Id;
           const senderProfile = db.getProfileByUserId(userId);
+          const msgPreview = data.isVoiceNote ? '🎤 Voice message' : data.content;
 
-          io.to(`user:${receiverId}`).emit('match_notification', {
+          sendUserNotification(receiverId, {
             type: 'NEW_MESSAGE',
             matchId: data.matchId,
             senderName: senderProfile?.displayName || 'Someone',
-            preview: data.isVoiceNote ? '🎤 Voice message' : data.content,
+            title: `${senderProfile?.displayName || 'Someone'} 💕`,
+            preview: msgPreview,
+            body: msgPreview,
           });
 
           // If the counterpart is a demo user, simulate an interactive reply!
@@ -177,6 +221,16 @@ export function initializeSockets(io: SocketIOServer): void {
               const autoReply = replies[Math.floor(Math.random() * replies.length)];
               const replyMsg = db.addMessage(data.matchId, receiverId, autoReply);
               io.to(`match:${data.matchId}`).emit('new_message', replyMsg);
+
+              const demoProfile = db.getProfileByUserId(receiverId);
+              sendUserNotification(userId, {
+                type: 'NEW_MESSAGE',
+                matchId: data.matchId,
+                senderName: demoProfile?.displayName || 'Match',
+                title: `${demoProfile?.displayName || 'Match'} 💕`,
+                preview: autoReply,
+                body: autoReply,
+              });
             }, 1800);
           }
         } catch (err: any) {

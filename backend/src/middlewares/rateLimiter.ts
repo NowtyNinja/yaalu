@@ -21,9 +21,13 @@ const standardHandler = (type: string) => (req: Request, res: Response) => {
 // 1. Global API Rate Limiter
 export const globalRateLimiter = rateLimit({
   windowMs: config.rateLimit.windowMs, // 15 mins
-  max: config.rateLimit.maxRequests, // 200 requests / 15 mins
+  max: config.rateLimit.maxRequests, // 1500 requests / 15 mins
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) =>
+    req.path.startsWith('/uploads') ||
+    req.path === '/api/v1/health' ||
+    req.path === '/api/v1/notifications/pending',
   handler: standardHandler('GLOBAL'),
 });
 

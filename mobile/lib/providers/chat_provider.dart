@@ -3,6 +3,7 @@ import '../models/match_model.dart';
 import '../core/services/api_service.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/services/socket_service.dart';
+import '../core/services/notification_service.dart';
 
 class ChatProvider with ChangeNotifier {
   List<MatchModel> _matches = [];
@@ -18,7 +19,13 @@ class ChatProvider with ChangeNotifier {
   bool get isOtherUserTyping => _isOtherUserTyping;
 
   ChatProvider() {
-    initSocketListeners();
+    SocketService.addConnectListener(initSocketListeners);
+  }
+
+  @override
+  void dispose() {
+    SocketService.removeConnectListener(initSocketListeners);
+    super.dispose();
   }
 
   void initSocketListeners() {
@@ -31,7 +38,7 @@ class ChatProvider with ChangeNotifier {
 
     socket.on('new_message', (data) {
       if (data != null && data['matchId'] == _activeMatchId) {
-        final newMsg = MessageModel.fromJson(data);
+        final newMsg = MessageModel.fromJson(Map<String, dynamic>.from(data));
         _addMessageSafely(newMsg);
       }
     });
@@ -50,10 +57,11 @@ class ChatProvider with ChangeNotifier {
     final existsById = _currentMessages.any((m) => m.id == newMsg.id);
     if (existsById) return;
 
-    // 2. Prevent duplicate bubble if identical content arrived within 3s from same sender
+    // 2. Prevent duplicate bubble if identical content+media arrived within 3s from same sender
     final existsByContent = _currentMessages.any((m) =>
         m.senderId == newMsg.senderId &&
         m.content == newMsg.content &&
+        (m.mediaUrl ?? '') == (newMsg.mediaUrl ?? '') &&
         newMsg.createdAt.difference(m.createdAt).inSeconds.abs() < 3);
     if (existsByContent) return;
 
@@ -81,6 +89,7 @@ class ChatProvider with ChangeNotifier {
   // Open Conversation
   Future<void> openConversation(String matchId) async {
     _activeMatchId = matchId;
+    NotificationService.setActiveMatchId(matchId);
     _currentMessages = [];
     _isLoading = true;
     notifyListeners();
@@ -101,6 +110,7 @@ class ChatProvider with ChangeNotifier {
             u.id == msg.id ||
             (u.senderId == msg.senderId &&
                 u.content == msg.content &&
+                (u.mediaUrl ?? '') == (msg.mediaUrl ?? '') &&
                 msg.createdAt.difference(u.createdAt).inSeconds.abs() < 3));
         if (!isDup) {
           uniqueMessages.add(msg);
@@ -118,6 +128,7 @@ class ChatProvider with ChangeNotifier {
 
   // Close Conversation
   void closeConversation() {
+    NotificationService.setActiveMatchId(null);
     if (_activeMatchId != null) {
       SocketService.leaveMatchRoom(_activeMatchId!);
       _activeMatchId = null;
@@ -127,7 +138,12 @@ class ChatProvider with ChangeNotifier {
   }
 
   // Send Message
-  Future<bool> sendMessage(String content, {String? mediaUrl, bool isVoiceNote = false}) async {
+  Future<bool> sendMessage(
+    String content, {
+    String? mediaUrl,
+    bool isVoiceNote = false,
+    bool isBlurred = false,
+  }) async {
     if (_activeMatchId == null) return false;
 
     try {
@@ -136,6 +152,7 @@ class ChatProvider with ChangeNotifier {
         'content': content,
         if (mediaUrl != null) 'mediaUrl': mediaUrl,
         'isVoiceNote': isVoiceNote,
+        'isBlurred': isBlurred,
       });
 
       final newMsg = MessageModel.fromJson(res['data']);

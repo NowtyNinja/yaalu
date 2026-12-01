@@ -12,6 +12,9 @@ import {
   SubscriptionTier,
   StaffMember,
   StaffRole,
+  UserNotification,
+  BotChatConfig,
+  BotReplyMode,
 } from '../models/types';
 import { calculateDistanceKm } from '../utils/geo';
 import { logger } from '../utils/logger';
@@ -33,6 +36,24 @@ class DataStore {
   public activeRefreshTokens: Set<string> = new Set();
   public demoUserIds: Set<string> = new Set();
   public staffMembers: Map<string, StaffMember> = new Map();
+  public pendingNotifications: Map<string, UserNotification[]> = new Map();
+  public globalBotConfig: BotChatConfig = {
+    enabled: true,
+    autoMatchOnLike: true,
+    autoGreetingEnabled: true,
+    autoGreetingMessage: 'Hey {name}! 😊 So happy we matched on Yaalu! Kohomada oyaata?',
+    autoReplyEnabled: true,
+    replyDelayMs: 1800,
+    replyMode: 'smart_singlish',
+    customReplies: [
+      'Haha that sounds awesome! 😊 Tell me more about your day!',
+      'Totally agree with you! ✨ Weekend eke monawada karanne?',
+      'Anee harima sweet! 💕 Coffee ekakata meet wemu da lagadi?',
+      'Love that vibe! 😍 What kind of music or movies do you like?',
+      'Colombo paththe innawa nam kiyanna ko! ☕✨',
+    ],
+    personaPrompt: 'Warm, playful Sri Lankan girl looking for fun chats and coffee dates.',
+  };
 
   private dataFilePath = path.join(__dirname, '../../data/store.json');
   private saveTimer: NodeJS.Timeout | null = null;
@@ -81,6 +102,12 @@ class DataStore {
         }
         if (parsed.staffMembers && Array.isArray(parsed.staffMembers)) {
           this.staffMembers = new Map(parsed.staffMembers);
+        }
+        if (parsed.pendingNotifications && Array.isArray(parsed.pendingNotifications)) {
+          this.pendingNotifications = new Map(parsed.pendingNotifications);
+        }
+        if (parsed.globalBotConfig && typeof parsed.globalBotConfig === 'object') {
+          this.globalBotConfig = { ...this.globalBotConfig, ...parsed.globalBotConfig };
         }
 
         if (this.staffMembers.size === 0) {
@@ -141,8 +168,17 @@ class DataStore {
     const toDeleteIds = new Set<string>(this.demoUserIds);
 
     for (const [id, user] of this.users.entries()) {
+      if (user.isBot) continue;
       if (demoPhones.has(user.phone)) {
         toDeleteIds.add(id);
+      }
+    }
+
+    // Never purge managed bot accounts
+    for (const id of Array.from(toDeleteIds)) {
+      if (this.users.get(id)?.isBot) {
+        toDeleteIds.delete(id);
+        this.demoUserIds.delete(id);
       }
     }
 
@@ -200,6 +236,8 @@ class DataStore {
         dateRatings: this.dateRatings,
         demoUserIds: Array.from(this.demoUserIds),
         staffMembers: Array.from(this.staffMembers.entries()),
+        pendingNotifications: Array.from(this.pendingNotifications.entries()),
+        globalBotConfig: this.globalBotConfig,
         savedAt: new Date().toISOString(),
       };
 
@@ -216,6 +254,57 @@ class DataStore {
     this.saveTimer = setTimeout(() => {
       this.saveToDisk();
     }, 500);
+  }
+
+  // --- Notification Queue Operations ---
+  public queueNotification(
+    userId: string,
+    payload: Omit<UserNotification, 'id' | 'userId' | 'createdAt'>
+  ): UserNotification {
+    const notification: UserNotification = {
+      id: uuidv4(),
+      userId,
+      type: payload.type,
+      title: payload.title,
+      body: payload.body,
+      preview: payload.preview,
+      matchId: payload.matchId,
+      senderName: payload.senderName,
+      createdAt: new Date().toISOString(),
+    };
+
+    const list = this.pendingNotifications.get(userId) || [];
+    list.push(notification);
+    // Keep at most 50 recent queued notifications per user
+    if (list.length > 50) {
+      list.splice(0, list.length - 50);
+    }
+    this.pendingNotifications.set(userId, list);
+    this.scheduleSave();
+    return notification;
+  }
+
+  public getPendingNotifications(userId: string): UserNotification[] {
+    return [...(this.pendingNotifications.get(userId) || [])];
+  }
+
+  public ackNotifications(userId: string, ids?: string[]): void {
+    if (!ids || ids.length === 0) {
+      if (this.pendingNotifications.delete(userId)) {
+        this.scheduleSave();
+      }
+      return;
+    }
+    const idSet = new Set(ids);
+    const existing = this.pendingNotifications.get(userId);
+    if (!existing) return;
+    const remaining = existing.filter((n) => !idSet.has(n.id));
+    if (remaining.length === 0) {
+      this.pendingNotifications.delete(userId);
+    } else {
+      this.pendingNotifications.set(userId, remaining);
+    }
+    this.scheduleSave();
   }
 
   // --- Staff Operations ---
@@ -422,6 +511,7 @@ class DataStore {
 
       const targetUser = this.getUserById(targetUserId);
       if (!targetUser || targetUser.isBanned || targetUser.isDeleted) continue;
+      if (targetUser.isBot && targetUser.botConfig && !targetUser.botConfig.enabled) continue;
 
       // Hide System Staff / Reviewer Accounts, BUT allow Admin's personal phone (+94786799544) to be shown!
       const isStaffOrReviewer =
@@ -516,6 +606,7 @@ class DataStore {
 
       const targetUser = this.getUserById(targetUserId);
       if (!targetUser || targetUser.isBanned || targetUser.isDeleted) continue;
+      if (targetUser.isBot && targetUser.botConfig && !targetUser.botConfig.enabled) continue;
 
       // Hide System Staff / Reviewer Accounts, BUT allow Admin's personal phone (+94786799544) to be shown!
       const isStaffOrReviewer =
@@ -668,6 +759,8 @@ class DataStore {
         phone: user.phone,
         email: user.email,
         role: user.role,
+        isBot: user.isBot === true,
+        botConfig: user.botConfig,
         isBanned: user.isBanned,
         subscriptionTier: user.subscriptionTier,
         subscriptionExpiresAt: user.subscriptionExpiresAt,
@@ -676,6 +769,7 @@ class DataStore {
         gender: profile?.gender || 'other',
         homeDistrict: profile?.homeDistrict || 'Colombo',
         verificationStatus: profile?.verificationStatus || 'unverified',
+        isVerified: profile?.verificationStatus === 'verified',
         photos: profile?.photos || [],
         bio: profile?.bio || '',
         interests: profile?.interests || [],
@@ -731,14 +825,23 @@ class DataStore {
     toUserId: string,
     action: SwipeAction,
     superLikeMessage?: string
-  ): { swipe: Swipe; isMatch: boolean; match?: Match } {
+  ): { swipe: Swipe; isMatch: boolean; match?: Match; isNewMatch: boolean; alreadyLiked: boolean } {
     const user = this.getUserById(fromUserId);
     if (!user) throw new Error('User not found');
 
-    const isVip = user.subscriptionTier !== 'free';
+    const targetUser = this.getUserById(toUserId);
 
     // Core app is 100% free with unlimited swipes for early user acquisition!
     this.checkAndResetDailySwipes(user);
+
+    const alreadyLiked =
+      (action === 'right' || action === 'superlike') &&
+      this.swipes.some(
+        (s) =>
+          s.fromUserId === fromUserId &&
+          s.toUserId === toUserId &&
+          (s.action === 'right' || s.action === 'superlike')
+      );
 
     // Super Like check
     if (action === 'superlike') {
@@ -764,6 +867,7 @@ class DataStore {
 
     // Check mutual match condition
     let isMatch = false;
+    let isNewMatch = false;
     let match: Match | undefined = undefined;
 
     if (action === 'right' || action === 'superlike') {
@@ -782,11 +886,26 @@ class DataStore {
           (m.user2Id === fromUserId && m.user1Id === toUserId)
       );
 
+      const shouldBotAutoMatch =
+        Boolean(targetUser?.isBot) &&
+        targetUser?.botConfig?.enabled !== false &&
+        targetUser?.botConfig?.autoMatchOnLike === true;
+
       if (existingMatch) {
         isMatch = true;
         match = existingMatch;
-      } else if (counterpartSwipe) {
+      } else if (counterpartSwipe || shouldBotAutoMatch) {
+        if (!counterpartSwipe && shouldBotAutoMatch) {
+          this.swipes.push({
+            id: uuidv4(),
+            fromUserId: toUserId,
+            toUserId: fromUserId,
+            action: 'right',
+            createdAt: new Date().toISOString(),
+          });
+        }
         isMatch = true;
+        isNewMatch = true;
         const matchId = uuidv4();
         match = {
           id: matchId,
@@ -801,7 +920,7 @@ class DataStore {
     }
 
     this.scheduleSave();
-    return { swipe: newSwipe, isMatch, match };
+    return { swipe: newSwipe, isMatch, match, isNewMatch, alreadyLiked };
   }
 
   // Rewind last swipe (Supports both free and VIP undo)
@@ -912,10 +1031,15 @@ class DataStore {
       throw new Error('VIP_REQUIRED_SEE_LIKES');
     }
 
-    // Find all users who swiped right on userId
-    const likerUserIds = this.swipes
-      .filter((s) => s.toUserId === userId && (s.action === 'right' || s.action === 'superlike'))
-      .map((s) => s.fromUserId);
+    // Find all unique users who swiped right or superliked userId (newest first)
+    const likerUserIds = Array.from(
+      new Set(
+        this.swipes
+          .filter((s) => s.toUserId === userId && (s.action === 'right' || s.action === 'superlike'))
+          .map((s) => s.fromUserId)
+          .reverse()
+      )
+    );
 
     const profiles: UserProfile[] = [];
     for (const id of likerUserIds) {
@@ -965,6 +1089,7 @@ class DataStore {
           u.id === m.id ||
           (u.senderId === m.senderId &&
             u.content === m.content &&
+            (u.mediaUrl || '') === (m.mediaUrl || '') &&
             Math.abs(new Date(u.createdAt).getTime() - new Date(m.createdAt).getTime()) < 2500)
       );
       if (!isDup) {
@@ -979,7 +1104,8 @@ class DataStore {
     senderId: string,
     content: string,
     mediaUrl?: string,
-    isVoiceNote: boolean = false
+    isVoiceNote: boolean = false,
+    isBlurred: boolean = false
   ): Message {
     const match = this.matches.get(matchId);
     if (!match || !match.isActive) throw new Error('Invalid match');
@@ -995,6 +1121,7 @@ class DataStore {
         m.matchId === matchId &&
         m.senderId === senderId &&
         m.content === content &&
+        (m.mediaUrl || '') === (mediaUrl || '') &&
         Date.now() - new Date(m.createdAt).getTime() < 2500
     );
     if (recentDuplicate) {
@@ -1012,7 +1139,7 @@ class DataStore {
       receiverId,
       content,
       mediaUrl,
-      isBlurred: mediaUrl ? true : false, // Default blur for sensitive media protection
+      isBlurred: Boolean(isBlurred),
       isVoiceNote,
       isRead: false,
       createdAt: now,
@@ -1140,7 +1267,385 @@ class DataStore {
     return transaction;
   }
 
-  // Seed master administrators only (No fake demo profiles)
+  // --- Female Bot Accounts & Admin Bot Chat Control ---
+  public getBotsForAdmin() {
+    const bots: any[] = [];
+    for (const user of this.users.values()) {
+      if (!user.isBot || user.isDeleted) continue;
+      const profile = this.getProfileByUserId(user.id);
+      const botMatches = Array.from(this.matches.values()).filter(
+        (m) => m.isActive && (m.user1Id === user.id || m.user2Id === user.id)
+      );
+      const botMessages = this.messages.filter(
+        (m) => m.senderId === user.id || m.receiverId === user.id
+      );
+
+      bots.push({
+        id: user.id,
+        phone: user.phone,
+        isBot: true,
+        botConfig: user.botConfig || { ...this.globalBotConfig },
+        displayName: profile?.displayName || 'Bot',
+        age: profile?.age || 22,
+        gender: profile?.gender || 'female',
+        bio: profile?.bio || '',
+        homeDistrict: profile?.homeDistrict || 'Colombo',
+        city: profile?.location?.city || 'Colombo',
+        photos: profile?.photos || [],
+        interests: profile?.interests || [],
+        datingIntention: profile?.datingIntention || 'dating',
+        matchCount: botMatches.length,
+        messageCount: botMessages.length,
+        createdAt: user.createdAt,
+      });
+    }
+    return bots;
+  }
+
+  public getBotConversations(botId: string) {
+    const bot = this.getUserById(botId);
+    if (!bot || !bot.isBot) return [];
+
+    const conversations: any[] = [];
+    for (const match of this.matches.values()) {
+      if (!match.isActive) continue;
+      if (match.user1Id !== botId && match.user2Id !== botId) continue;
+      const otherId = match.user1Id === botId ? match.user2Id : match.user1Id;
+      const otherProfile = this.getProfileByUserId(otherId);
+      const otherUser = this.getUserById(otherId);
+      const msgs = this.messages.filter((m) => m.matchId === match.id).slice(-25);
+
+      conversations.push({
+        matchId: match.id,
+        lastMessageAt: match.lastMessageAt || match.createdAt,
+        otherUser: {
+          id: otherId,
+          displayName: otherProfile?.displayName || otherUser?.phone || 'User',
+          phone: otherUser?.phone || '',
+          photo: otherProfile?.photos?.[0] || '',
+        },
+        messages: msgs,
+      });
+    }
+
+    conversations.sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
+    return conversations;
+  }
+
+  public updateBotSettings(
+    botId: string,
+    configPatch: Partial<BotChatConfig>,
+    profilePatch?: {
+      displayName?: string;
+      age?: number;
+      bio?: string;
+      homeDistrict?: string;
+    }
+  ) {
+    const user = this.getUserById(botId);
+    if (!user || !user.isBot) return null;
+
+    const currentConfig = user.botConfig || { ...this.globalBotConfig };
+    const nextConfig: BotChatConfig = {
+      ...currentConfig,
+      ...configPatch,
+      replyDelayMs:
+        configPatch.replyDelayMs !== undefined
+          ? Math.max(500, Math.min(25000, Number(configPatch.replyDelayMs) || 1800))
+          : currentConfig.replyDelayMs,
+      customReplies: Array.isArray(configPatch.customReplies)
+        ? configPatch.customReplies.map((r) => String(r).trim()).filter(Boolean)
+        : currentConfig.customReplies,
+    };
+
+    user.botConfig = nextConfig;
+    user.updatedAt = new Date().toISOString();
+    this.users.set(botId, user);
+
+    if (profilePatch) {
+      const profile = this.getProfileByUserId(botId);
+      if (profile) {
+        if (profilePatch.displayName) profile.displayName = profilePatch.displayName.trim();
+        if (profilePatch.age) profile.age = Math.max(18, Math.min(60, Number(profilePatch.age)));
+        if (profilePatch.bio !== undefined) profile.bio = profilePatch.bio.trim();
+        if (profilePatch.homeDistrict) {
+          profile.homeDistrict = profilePatch.homeDistrict.trim();
+          profile.location.city = profilePatch.homeDistrict.trim();
+        }
+        this.profiles.set(botId, profile);
+      }
+    }
+
+    this.scheduleSave();
+    return { user, profile: this.getProfileByUserId(botId) };
+  }
+
+  public applyGlobalBotSettings(configPatch: Partial<BotChatConfig>, applyToAllBots: boolean = true) {
+    const nextGlobal: BotChatConfig = {
+      ...this.globalBotConfig,
+      ...configPatch,
+      replyDelayMs:
+        configPatch.replyDelayMs !== undefined
+          ? Math.max(500, Math.min(25000, Number(configPatch.replyDelayMs) || 1800))
+          : this.globalBotConfig.replyDelayMs,
+      customReplies: Array.isArray(configPatch.customReplies)
+        ? configPatch.customReplies.map((r) => String(r).trim()).filter(Boolean)
+        : this.globalBotConfig.customReplies,
+    };
+
+    this.globalBotConfig = nextGlobal;
+
+    let updatedCount = 0;
+    if (applyToAllBots) {
+      for (const [id, user] of this.users.entries()) {
+        if (!user.isBot || user.isDeleted) continue;
+        user.botConfig = {
+          ...nextGlobal,
+          customReplies: [...nextGlobal.customReplies],
+        };
+        user.updatedAt = new Date().toISOString();
+        this.users.set(id, user);
+        updatedCount++;
+      }
+    }
+
+    this.scheduleSave();
+    return { globalBotConfig: this.globalBotConfig, updatedCount };
+  }
+
+  public createBotAccount(params: {
+    displayName: string;
+    age: number;
+    bio: string;
+    homeDistrict: string;
+    photoUrl?: string;
+    interests?: string[];
+  }) {
+    const now = new Date().toISOString();
+    const botId = uuidv4();
+    const randomSuffix = Math.floor(1000000 + Math.random() * 9000000);
+    const phone = `+9470${randomSuffix}`;
+
+    const user: User = {
+      id: botId,
+      phone,
+      role: 'user',
+      isBanned: false,
+      isDeleted: false,
+      isBot: true,
+      botConfig: {
+        ...this.globalBotConfig,
+        customReplies: [...this.globalBotConfig.customReplies],
+      },
+      subscriptionTier: 'vip_monthly',
+      subscriptionExpiresAt: null,
+      dailySwipeCount: 0,
+      lastSwipeReset: now,
+      superLikesRemaining: 99,
+      freeTrialUsed: false,
+      blockedUserIds: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const district = params.homeDistrict.trim() || 'Colombo';
+    const photo =
+      params.photoUrl?.trim() ||
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80';
+
+    const profile: UserProfile = {
+      id: uuidv4(),
+      userId: botId,
+      displayName: params.displayName.trim(),
+      age: Math.max(18, Math.min(60, Number(params.age) || 22)),
+      birthDate: `${new Date().getFullYear() - (Number(params.age) || 22)}-05-15`,
+      gender: 'female',
+      interestedIn: ['male', 'female'],
+      bio: params.bio.trim(),
+      photos: [photo],
+      interests: params.interests && params.interests.length > 0 ? params.interests : ['Coffee & Cafes', 'Travel', 'Music'],
+      datingIntention: 'dating',
+      homeDistrict: district,
+      location: {
+        latitude: 6.9271,
+        longitude: 79.8612,
+        city: district,
+        country: 'Sri Lanka',
+        isPassportActive: false,
+      },
+      isStealthMode: false,
+      verificationStatus: 'verified',
+      boostedUntil: null,
+      lastActive: now,
+      createdAt: now,
+    };
+
+    this.users.set(botId, user);
+    this.profiles.set(botId, profile);
+    this.scheduleSave();
+    return { user, profile };
+  }
+
+  public seedFemaleBots(): void {
+    const now = new Date().toISOString();
+    const defaultBots = [
+      {
+        id: 'b0700001-0000-4000-8000-000000000001',
+        phone: '+94700000001',
+        displayName: 'Kavindi Perera',
+        age: 22,
+        birthDate: '2004-03-14',
+        district: 'Colombo',
+        lat: 6.9147,
+        lon: 79.863,
+        bio: 'Colombo girl who loves sunset walks at Galle Face, iced coffee & good music ☕✨',
+        interests: ['Foodie & Cafes', 'Beach Trips', 'Acoustic Music', 'Ceylon Tea'],
+        intention: 'dating' as const,
+        photos: [
+          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80',
+        ],
+        greeting: 'Hey {name}! 😊 So glad we matched! Colombo paththe ada weather eka maru ne? ☕',
+      },
+      {
+        id: 'b0700002-0000-4000-8000-000000000002',
+        phone: '+94700000002',
+        displayName: 'Sethumi Silva',
+        age: 23,
+        birthDate: '2003-07-21',
+        district: 'Mount Lavinia',
+        lat: 6.8301,
+        lon: 79.8636,
+        bio: 'Law student • Sunset chaser • Always down for kottu and late night drives 🌊🎶',
+        interests: ['Kottu Lover', 'Beach Trips', 'Road Trips', 'Photography'],
+        intention: 'casual' as const,
+        photos: [
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=800&q=80',
+        ],
+        greeting: 'Hiii {name}! 💕 Thanks for swiping right! Kohomada oyaage dawasa?',
+      },
+      {
+        id: 'b0700003-0000-4000-8000-000000000003',
+        phone: '+94700000003',
+        displayName: 'Nethmi Jayawardena',
+        age: 21,
+        birthDate: '2005-01-19',
+        district: 'Negombo',
+        lat: 7.2008,
+        lon: 79.8737,
+        bio: 'Creative soul & weekend traveller 📸 Looking for genuine vibes and fun conversations 💕',
+        interests: ['Photography', 'Travel', 'Fashion', 'Surfing'],
+        intention: 'coffee' as const,
+        photos: [
+          'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=800&q=80',
+        ],
+        greeting: 'Hey {name}! ✨ Love your vibe! Negombo or Colombo paththe da inne?',
+      },
+      {
+        id: 'b0700004-0000-4000-8000-000000000004',
+        phone: '+94700000004',
+        displayName: 'Dinithi Fernando',
+        age: 24,
+        birthDate: '2002-09-08',
+        district: 'Nugegoda',
+        lat: 6.8649,
+        lon: 79.8997,
+        bio: 'UI designer, Ceylon tea addict & dog mom 🐶 Let us match if you have good humor!',
+        interests: ['Art & Design', 'Fitness & Gym', 'Ceylon Tea', 'Dog Lover'],
+        intention: 'serious' as const,
+        photos: [
+          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80',
+        ],
+        greeting: 'Hi {name}! 😊 Nice match! Ada mokada karanne, free da tikak chat karanna?',
+      },
+      {
+        id: 'b0700005-0000-4000-8000-000000000005',
+        phone: '+94700000005',
+        displayName: 'Amaya Wickramasinghe',
+        age: 22,
+        birthDate: '2004-11-02',
+        district: 'Gampaha',
+        lat: 7.084,
+        lon: 79.9939,
+        bio: 'Art lover, music & spontaneous weekend road trips 🌿✨ Let us vibe and grab coffee!',
+        interests: ['Hiking & Knuckles', 'Art & Design', 'Acoustic Music', 'Cat Lover'],
+        intention: 'friendship' as const,
+        photos: [
+          'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80',
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80',
+        ],
+        greeting: 'Hello {name}! 🌿 Happy we matched on Yaalu! Tell me something fun about you 😊',
+      },
+    ];
+
+    let seededAny = false;
+    for (const b of defaultBots) {
+      if (this.users.has(b.id)) continue;
+
+      const user: User = {
+        id: b.id,
+        phone: b.phone,
+        role: 'user',
+        isBanned: false,
+        isDeleted: false,
+        isBot: true,
+        botConfig: {
+          ...this.globalBotConfig,
+          autoGreetingMessage: b.greeting,
+          customReplies: [...this.globalBotConfig.customReplies],
+        },
+        subscriptionTier: 'vip_monthly',
+        subscriptionExpiresAt: null,
+        dailySwipeCount: 0,
+        lastSwipeReset: now,
+        superLikesRemaining: 99,
+        freeTrialUsed: false,
+        blockedUserIds: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const profile: UserProfile = {
+        id: uuidv4(),
+        userId: b.id,
+        displayName: b.displayName,
+        age: b.age,
+        birthDate: b.birthDate,
+        gender: 'female',
+        interestedIn: ['male', 'female'],
+        bio: b.bio,
+        photos: b.photos,
+        interests: b.interests,
+        datingIntention: b.intention,
+        homeDistrict: b.district,
+        location: {
+          latitude: b.lat,
+          longitude: b.lon,
+          city: b.district,
+          country: 'Sri Lanka',
+          isPassportActive: false,
+        },
+        isStealthMode: false,
+        verificationStatus: 'verified',
+        boostedUntil: null,
+        lastActive: now,
+        createdAt: now,
+      };
+
+      this.users.set(b.id, user);
+      this.profiles.set(b.id, profile);
+      seededAny = true;
+    }
+
+    if (seededAny) {
+      logger.info('🤖 Seeded 5 Female Bot Accounts for Yaalu Discovery & Chat');
+    }
+  }
+
+  // Seed master administrators & female bot accounts
   private seedInitialData() {
     this.purgeDemoUsers();
 
@@ -1174,6 +1679,9 @@ class DataStore {
       profile.photos = ['https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80'];
       this.updateProfile(user.id, profile);
     }
+
+    // 3. Seed 5 Sri Lankan Female Bot Accounts (only if not already present)
+    this.seedFemaleBots();
 
     this.saveToDisk();
   }

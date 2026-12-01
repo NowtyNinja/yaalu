@@ -6,6 +6,7 @@ import { sendSuccess, sendError } from '../utils/response';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logger } from '../utils/logger';
 import { smsService } from '../services/smsService';
+import { sendUserNotification } from '../sockets/chatSocket';
 
 export class AdminController {
   // Admin Login (Supports Master Admin credentials or Admin Phone OTP)
@@ -172,6 +173,12 @@ export class AdminController {
     }
 
     logger.info(`Admin [${req.user!.id}] granted [${tier}] VIP to user [${userId}]`);
+    sendUserNotification(userId, {
+      type: 'VIP_ACTIVATED',
+      title: 'Yaalu VIP Activated! 👑',
+      preview: 'Your Yaalu VIP membership is now active. Enjoy unlimited likes & perks!',
+      body: 'Your Yaalu VIP membership is now active. Enjoy unlimited likes & perks!',
+    });
     sendSuccess(res, { userId, tier }, `VIP granted to user successfully`);
   }
 
@@ -232,6 +239,12 @@ export class AdminController {
     });
 
     logger.info(`Admin [${req.user!.id}] approved bank transfer payment [${paymentId}] for user [${payment.userId}]`);
+    sendUserNotification(payment.userId, {
+      type: 'VIP_ACTIVATED',
+      title: 'VIP Payment Approved! 👑',
+      preview: 'Your bank transfer was approved and Yaalu VIP is now active!',
+      body: 'Your bank transfer was approved and Yaalu VIP is now active!',
+    });
     sendSuccess(res, payment, 'Bank transfer approved and VIP activated!');
   }
 

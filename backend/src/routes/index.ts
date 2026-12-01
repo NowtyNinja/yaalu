@@ -6,6 +6,7 @@ import chatRoutes from './chatRoutes';
 import paymentRoutes from './paymentRoutes';
 import verificationRoutes from './verificationRoutes';
 import adminRoutes from './adminRoutes';
+import notificationRoutes from './notificationRoutes';
 
 const router = Router();
 
@@ -89,5 +90,6 @@ router.use('/chat', chatRoutes);
 router.use('/payments', paymentRoutes);
 router.use('/verification', verificationRoutes);
 router.use('/admin', adminRoutes);
+router.use('/notifications', notificationRoutes);
 
 export default router;

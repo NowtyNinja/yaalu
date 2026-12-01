@@ -36,6 +36,19 @@ export interface UserProfile {
 }
 
 export type StaffRole = 'super_admin' | 'admin' | 'moderator' | 'finance' | 'support';
+export type BotReplyMode = 'smart_singlish' | 'english_friendly' | 'custom_list';
+
+export interface BotChatConfig {
+  enabled: boolean;
+  autoMatchOnLike: boolean;
+  autoGreetingEnabled: boolean;
+  autoGreetingMessage: string;
+  autoReplyEnabled: boolean;
+  replyDelayMs: number;
+  replyMode: BotReplyMode;
+  customReplies: string[];
+  personaPrompt?: string;
+}
 
 export interface StaffMember {
   id: string;
@@ -56,6 +69,8 @@ export interface User {
   role: 'user' | 'admin' | 'moderator' | 'finance' | 'support';
   isBanned: boolean;
   isDeleted: boolean;
+  isBot?: boolean;
+  botConfig?: BotChatConfig;
   subscriptionTier: SubscriptionTier;
   subscriptionExpiresAt?: string | null;
   dailySwipeCount: number;
@@ -133,5 +148,17 @@ export interface DateRating {
   stars: number; // 1 to 5
   tags: string[]; // e.g. ['Great conversation', 'Polite & Respectful', 'Looks like photos', 'Punctual', 'Felt 100% Safe']
   review?: string;
+  createdAt: string;
+}
+
+export interface UserNotification {
+  id: string;
+  userId: string;
+  type: string;
+  title: string;
+  body: string;
+  preview?: string;
+  matchId?: string;
+  senderName?: string;
   createdAt: string;
 }

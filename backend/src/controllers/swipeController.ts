@@ -4,6 +4,7 @@ import { db } from '../database/store';
 import { sendSuccess, sendError } from '../utils/response';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logger } from '../utils/logger';
+import { sendUserNotification } from '../sockets/chatSocket';
 
 // Record Swipe Schema
 export const recordSwipeSchema = z.object({
@@ -59,8 +60,37 @@ export class SwipeController {
 
       // If it's a match, get counterpart profile for celebration modal
       let matchedProfile = undefined;
-      if (result.isMatch) {
+      const currentUserProfile = db.getProfileByUserId(fromUserId);
+      const senderName = currentUserProfile?.displayName || 'Someone';
+      if (result.isMatch && result.isNewMatch) {
         matchedProfile = db.getProfileByUserId(targetUserId);
+        sendUserNotification(targetUserId, {
+          type: 'NEW_MATCH',
+          matchId: result.match?.id,
+          senderName,
+          title: "It's a Match! 🎉",
+          preview: `${senderName} matched with you on Yaalu! Start chatting now 💕`,
+          body: `${senderName} matched with you on Yaalu! Start chatting now 💕`,
+        });
+      } else if (result.isMatch) {
+        matchedProfile = db.getProfileByUserId(targetUserId);
+      } else if (action === 'superlike') {
+        const intro = superLikeMessage ? `: "${superLikeMessage}"` : ' on Yaalu!';
+        sendUserNotification(targetUserId, {
+          type: 'NEW_SUPERLIKE',
+          senderName,
+          title: 'You got a Super Like! ⭐',
+          preview: `${senderName} sent you a Super Like${intro}`,
+          body: `${senderName} sent you a Super Like${intro}`,
+        });
+      } else if (action === 'right' && !result.alreadyLiked) {
+        sendUserNotification(targetUserId, {
+          type: 'NEW_LIKE',
+          senderName,
+          title: 'Someone liked you! ❤️',
+          preview: `${senderName} liked your profile on Yaalu! 💕`,
+          body: `${senderName} liked your profile on Yaalu! 💕`,
+        });
       }
 
       sendSuccess(

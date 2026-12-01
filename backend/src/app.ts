@@ -68,20 +68,52 @@ export function createApp(): Application {
   app.use('/uploads', express.static(uploadsDir));
 
   // Direct APK Download Endpoint for instant wireless installation on phone
-  app.get('/download-apk', (_req: Request, res: Response) => {
+  app.get('/download-apk', (req: Request, res: Response) => {
     res.removeHeader('Content-Security-Policy');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
-    
-    const releaseApk = path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-release.apk');
-    const debugApk = path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-debug.apk');
-    const apkPath = fs.existsSync(releaseApk) ? releaseApk : debugApk;
-    
-    // Provide a distinct versioned filename to prevent browser cache & download collisions
-    res.download(apkPath, 'yaalu-dating-v1.0.10.apk', (err) => {
+
+    const is32Bit = req.query.arch === '32';
+    const candidatePaths = is32Bit
+      ? [
+          path.resolve(__dirname, '../../Yaalu-v1.0.15-32bit.apk'),
+          path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk'),
+          path.resolve(__dirname, '../../Yaalu-v1.0.15.apk'),
+          path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-release.apk'),
+        ]
+      : [
+          path.resolve(__dirname, '../../Yaalu-v1.0.15.apk'),
+          path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk'),
+          path.resolve(__dirname, '../../Yaalu-v1.0.15-Universal.apk'),
+          path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-release.apk'),
+          path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-debug.apk'),
+        ];
+
+    let apkPath = candidatePaths.find((p) => fs.existsSync(p));
+
+    // Fallback: look for any *.apk in project root
+    if (!apkPath) {
+      const rootDir = path.resolve(__dirname, '../..');
+      try {
+        const rootFiles = fs.readdirSync(rootDir);
+        const latestApk = rootFiles.filter((f) => f.endsWith('.apk')).sort().reverse()[0];
+        if (latestApk) {
+          apkPath = path.join(rootDir, latestApk);
+        }
+      } catch (_) {}
+    }
+
+    if (!apkPath) {
+      res.status(404).send('APK file not found or still compiling.');
+      return;
+    }
+
+    const downloadName = is32Bit ? 'yaalu-dating-v1.0.15-32bit.apk' : 'yaalu-dating-v1.0.15.apk';
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.download(apkPath, downloadName, (err) => {
       if (err && !res.headersSent) {
-        res.status(500).send('APK file not found or still compiling: ' + err.message);
+        res.status(500).send('APK file download error: ' + err.message);
       }
     });
   });
@@ -95,7 +127,7 @@ export function createApp(): Application {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Yaalu Dating - Install Android 8.1+ Build</title>
+  <title>Yaalu Dating - Install Android Build</title>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,600;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
@@ -118,25 +150,28 @@ export function createApp(): Application {
     <img src="/icon.png" alt="Yaalu Logo" style="width: 84px; height: 84px; border-radius: 22px; margin-bottom: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
     <div class="logo">Yaalu</div>
     <div class="tagline">MEET • VIBE • CONNECT</div>
-    <div class="badge">🚀 Version 1.0.10 (Seylan Bank Direct VIP Build)</div>
+    <div class="badge">🚀 Version 1.0.15 (Universal + Push Notifications)</div>
     
     <div class="features">
+      <div class="feature-item"><span>🔔</span> <strong>Realtime Push Notifications</strong> (Matches & Chat)</div>
+      <div class="feature-item"><span>📱</span> <strong>Universal Compatibility</strong> (32-bit & 64-bit Android)</div>
       <div class="feature-item"><span>🏦</span> <strong>Direct Seylan Bank Transfer</strong> VIP Checkout</div>
-      <div class="feature-item"><span>🎨</span> <strong>Official Yaalu App Icon</strong> Embedded</div>
       <div class="feature-item"><span>☁️</span> <strong>Live Cloud Connected</strong> (Render HTTPS / WSS)</div>
       <div class="feature-item"><span>📩</span> <strong>Instant SMS OTP</strong> via Notify.lk Gateway</div>
-      <div class="feature-item"><span>📱</span> <strong>Universal Compatibility</strong> (32-bit & 64-bit Android)</div>
       <div class="feature-item"><span>🎙️</span> <strong>Real Voice Notes</strong> (Record & Send)</div>
       <div class="feature-item"><span>📸</span> <strong>Instant Photo Uploads</strong> (Gallery & Camera)</div>
     </div>
 
-    <a href="/download-apk?v=1.0.10&t=${Date.now()}" class="btn">
-      ⬇️ Download Yaalu v1.0.10 APK
+    <a href="/download-apk?v=1.0.15&t=${Date.now()}" class="btn">
+      ⬇️ Download Yaalu v1.0.15 APK (64-bit)
+    </a>
+    <a href="/download-apk?arch=32&v=1.0.15&t=${Date.now()}" class="btn" style="background: rgba(255,255,255,0.08); box-shadow: none; font-size: 14px; padding: 14px; margin-top: -8px;">
+      📱 Download 32-bit APK (Older Android Phones)
     </a>
 
     <div class="alert-box">
-      <div class="alert-title">⚠️ IMPORTANT STEP</div>
-      Please <strong>UNINSTALL</strong> the previous Yaalu app from your phone first so the new 32-bit package installs cleanly without conflicts.
+      <div class="alert-title">⚠️ INSTALLATION NOTE</div>
+      If you already have a test/debug version installed on your device, please <strong>uninstall</strong> the older version first so the official signed production package installs without signature conflicts.
     </div>
 
     <div style="margin-top: 24px; font-size: 12px; color: rgba(255,255,255,0.4);">

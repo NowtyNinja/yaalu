@@ -14,9 +14,11 @@ class NativeImagePicker {
   }
 
   // Direct Camera Capture using native Android Camera Intent
-  static Future<String?> takePhoto() async {
+  static Future<String?> takePhoto({bool frontCamera = true}) async {
     try {
-      final String? path = await _channel.invokeMethod('takePhotoWithCamera');
+      final String? path = await _channel.invokeMethod('takePhotoWithCamera', {
+        'frontCamera': frontCamera,
+      });
       return path;
     } catch (_) {
       return null;

@@ -240,10 +240,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
                               ),
                               subtitle: const Row(
                                 children: [
-                                  Icon(Icons.mic_none_rounded, size: 14, color: AppColors.coral),
+                                  Icon(Icons.photo_camera_outlined, size: 14, color: AppColors.coral),
                                   SizedBox(width: 4),
                                   Text(
-                                    'Tap to chat & send voice notes',
+                                    'Tap to chat, send photos & voice notes',
                                     style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
                                   ),
                                 ],

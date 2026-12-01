@@ -2,9 +2,13 @@ package com.yaalu.dating
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
@@ -14,10 +18,12 @@ import android.provider.MediaStore
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
 
@@ -25,14 +31,19 @@ class MainActivity: FlutterActivity() {
     private val LAUNCHER_CHANNEL = "com.yaalu.dating/launcher"
     private val IMAGE_PICKER_CHANNEL = "com.yaalu.dating/native_image_picker"
     private val AUDIO_CHANNEL = "com.yaalu.dating/native_audio"
+    private val NOTIFICATION_METHOD_CHANNEL = "com.yaalu.dating/native_notifications"
     
     private val REQUEST_GALLERY = 1001
     private val REQUEST_CAMERA = 1002
     private val REQUEST_AUDIO_PERM = 2002
     private val REQUEST_CAMERA_PERM = 2003
+    private val REQUEST_NOTIF_PERM = 3001
 
     private var pendingPickerResult: MethodChannel.Result? = null
     private var pendingAudioResult: MethodChannel.Result? = null
+    private var pendingNotifResult: MethodChannel.Result? = null
+    private var pendingUseFrontCamera: Boolean = true
+    private var pendingCameraFile: File? = null
 
     // Native Audio Recorder & Player
     private var mediaRecorder: MediaRecorder? = null
@@ -40,6 +51,19 @@ class MainActivity: FlutterActivity() {
     private var currentAudioFile: File? = null
     private var recordingStartTime: Long = 0
     private var audioChannelInstance: MethodChannel? = null
+    private var notificationChannelInstance: MethodChannel? = null
+    private var pendingNotificationPayload: String? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
+            try {
+                if (mediaPlayer?.isPlaying == true) {
+                    mediaPlayer?.pause()
+                }
+            } catch (_: Exception) {}
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +74,89 @@ class MainActivity: FlutterActivity() {
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         )
+
+        NotificationHelper.createChannel(this)
+        pendingNotificationPayload = intent?.getStringExtra("payload")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val payload = intent.getStringExtra("payload")
+        if (!payload.isNullOrEmpty()) {
+            val channel = notificationChannelInstance
+            if (channel != null) {
+                channel.invokeMethod("onNotificationTapped", mapOf("payload" to payload))
+            } else {
+                pendingNotificationPayload = payload
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        releaseAudioPlayer()
+        releaseAudioRecorder()
+        super.onDestroy()
+    }
+
+    private fun requestPlaybackAudioFocus() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        am.mode = AudioManager.MODE_NORMAL
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attrs)
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                .build()
+            audioFocusRequest = req
+            am.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            am.requestAudioFocus(
+                audioFocusChangeListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            )
+        }
+    }
+
+    private fun abandonPlaybackAudioFocus() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            audioFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            am.abandonAudioFocus(audioFocusChangeListener)
+        }
+    }
+
+    private fun releaseAudioPlayer() {
+        try {
+            mediaPlayer?.apply {
+                try {
+                    if (isPlaying) stop()
+                } catch (_: Exception) {}
+                release()
+            }
+        } catch (_: Exception) {}
+        mediaPlayer = null
+        abandonPlaybackAudioFocus()
+    }
+
+    private fun releaseAudioRecorder() {
+        try {
+            mediaRecorder?.apply {
+                try {
+                    stop()
+                } catch (_: Exception) {}
+                release()
+            }
+        } catch (_: Exception) {}
+        mediaRecorder = null
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -76,6 +183,70 @@ class MainActivity: FlutterActivity() {
             }
         }
 
+        // Native Push Notifications Channel
+        val notificationChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIFICATION_METHOD_CHANNEL)
+        notificationChannelInstance = notificationChannel
+        notificationChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInitialNotificationPayload" -> {
+                    val payload = pendingNotificationPayload
+                    pendingNotificationPayload = null
+                    result.success(payload)
+                }
+                "hasPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val has = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                        result.success(has)
+                    } else {
+                        result.success(true)
+                    }
+                }
+                "requestPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                            result.success(true)
+                        } else {
+                            pendingNotifResult = result
+                            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIF_PERM)
+                        }
+                    } else {
+                        result.success(true)
+                    }
+                }
+                "showNotification" -> {
+                    try {
+                        val title = call.argument<String>("title") ?: "Yaalu"
+                        val body = call.argument<String>("body") ?: ""
+                        val id = call.argument<Int>("id") ?: (System.currentTimeMillis() % 100000).toInt()
+                        val payload = call.argument<String>("payload")
+                        val notifUuid = call.argument<String>("notifId")
+                        NotificationHelper.showNotification(this, id, title, body, payload, notifUuid)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("NOTIFICATION_ERROR", e.message, null)
+                    }
+                }
+                "setAuthSession" -> {
+                    val token = call.argument<String>("token")
+                    val baseUrl = call.argument<String>("baseUrl")
+                    if (!token.isNullOrEmpty() && !baseUrl.isNullOrEmpty()) {
+                        NotificationHelper.saveAuthSession(this, token, baseUrl)
+                    }
+                    result.success(true)
+                }
+                "clearAuthSession" -> {
+                    NotificationHelper.clearAuthSession(this)
+                    result.success(true)
+                }
+                "setActiveMatchId" -> {
+                    val matchId = call.argument<String>("matchId")
+                    NotificationHelper.setActiveMatchId(this, matchId)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         // Native Direct Photo Picker Channel (100% Native without external Gradle plugins!)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, IMAGE_PICKER_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -98,10 +269,11 @@ class MainActivity: FlutterActivity() {
                 }
                 "takePhotoWithCamera" -> {
                     pendingPickerResult = result
+                    pendingUseFrontCamera = call.argument<Boolean>("frontCamera") ?: true
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                         ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA_PERM)
                     } else {
-                        launchCamera()
+                        launchCamera(pendingUseFrontCamera)
                     }
                 }
                 else -> result.notImplemented()
@@ -128,10 +300,12 @@ class MainActivity: FlutterActivity() {
                 "startRecording" -> {
                     try {
                         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                            pendingAudioResult = result
-                            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO_PERM)
+                            result.error("PERMISSION_DENIED", "Microphone permission is required to record", null)
                             return@setMethodCallHandler
                         }
+
+                        releaseAudioPlayer()
+                        releaseAudioRecorder()
 
                         val file = File(cacheDir, "voice_${UUID.randomUUID()}.m4a")
                         currentAudioFile = file
@@ -148,7 +322,7 @@ class MainActivity: FlutterActivity() {
                             setAudioSource(MediaRecorder.AudioSource.MIC)
                             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                             setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                            setAudioEncodingBitRate(96000)
+                            setAudioEncodingBitRate(128000)
                             setAudioSamplingRate(44100)
                             setOutputFile(file.absolutePath)
                             prepare()
@@ -157,8 +331,7 @@ class MainActivity: FlutterActivity() {
                         mediaRecorder = recorder
                         result.success(mapOf("path" to file.absolutePath))
                     } catch (e: Exception) {
-                        mediaRecorder?.release()
-                        mediaRecorder = null
+                        releaseAudioRecorder()
                         result.error("RECORD_START_FAILED", e.message, null)
                     }
                 }
@@ -169,36 +342,29 @@ class MainActivity: FlutterActivity() {
                             release()
                         }
                         mediaRecorder = null
+                        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        am?.mode = AudioManager.MODE_NORMAL
+
                         val durationMs = (System.currentTimeMillis() - recordingStartTime).toInt()
                         val file = currentAudioFile
-                        if (file != null && file.exists()) {
+                        if (file != null && file.exists() && file.length() > 0) {
                             result.success(mapOf(
                                 "path" to file.absolutePath,
                                 "durationMs" to durationMs
                             ))
                         } else {
-                            result.error("FILE_NOT_FOUND", "Audio recording file missing", null)
+                            result.error("FILE_NOT_FOUND", "Audio recording file missing or empty", null)
                         }
                     } catch (e: Exception) {
-                        mediaRecorder?.release()
-                        mediaRecorder = null
+                        releaseAudioRecorder()
                         result.error("RECORD_STOP_FAILED", e.message, null)
                     }
                 }
                 "cancelRecording" -> {
-                    try {
-                        mediaRecorder?.apply {
-                            stop()
-                            release()
-                        }
-                        mediaRecorder = null
-                        currentAudioFile?.delete()
-                        currentAudioFile = null
-                        result.success(true)
-                    } catch (e: Exception) {
-                        mediaRecorder = null
-                        result.success(true)
-                    }
+                    releaseAudioRecorder()
+                    currentAudioFile?.delete()
+                    currentAudioFile = null
+                    result.success(true)
                 }
                 "playAudio" -> {
                     val path = call.argument<String>("path")
@@ -206,38 +372,65 @@ class MainActivity: FlutterActivity() {
                         result.error("INVALID_PATH", "Audio path is null or empty", null)
                         return@setMethodCallHandler
                     }
+
+                    releaseAudioPlayer()
+                    var replied = false
+
                     try {
-                        mediaPlayer?.release()
+                        requestPlaybackAudioFocus()
                         val player = MediaPlayer()
-                        player.setDataSource(path)
+                        player.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        player.setVolume(1.0f, 1.0f)
+
+                        val localFile = File(path)
+                        if (localFile.exists() && localFile.isFile) {
+                            FileInputStream(localFile).use { fis ->
+                                player.setDataSource(fis.fd)
+                            }
+                        } else {
+                            player.setDataSource(path)
+                        }
+
                         player.setOnPreparedListener { mp ->
+                            mp.setVolume(1.0f, 1.0f)
                             mp.start()
-                            result.success(mapOf("durationMs" to mp.duration))
+                            if (!replied) {
+                                replied = true
+                                result.success(mapOf("durationMs" to mp.duration))
+                            }
                         }
                         player.setOnCompletionListener {
+                            releaseAudioPlayer()
                             audioChannel.invokeMethod("onAudioCompleted", mapOf("path" to path))
                         }
-                        player.setOnErrorListener { _, _, _ ->
-                            audioChannel.invokeMethod("onAudioError", mapOf("path" to path))
+                        player.setOnErrorListener { _, what, extra ->
+                            releaseAudioPlayer()
+                            if (!replied) {
+                                replied = true
+                                result.error("PLAY_FAILED", "MediaPlayer error ($what/$extra)", null)
+                            } else {
+                                audioChannel.invokeMethod("onAudioError", mapOf("path" to path))
+                            }
                             true
                         }
                         player.prepareAsync()
                         mediaPlayer = player
                     } catch (e: Exception) {
-                        result.error("PLAY_FAILED", e.message, null)
+                        releaseAudioPlayer()
+                        if (!replied) {
+                            replied = true
+                            result.error("PLAY_FAILED", e.message, null)
+                        }
                     }
                 }
                 "stopAudio" -> {
-                    try {
-                        mediaPlayer?.apply {
-                            if (isPlaying) stop()
-                            release()
-                        }
-                        mediaPlayer = null
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("STOP_FAILED", e.message, null)
-                    }
+                    releaseAudioPlayer()
+                    result.success(true)
                 }
                 "isPlaying" -> {
                     result.success(mediaPlayer?.isPlaying == true)
@@ -247,15 +440,24 @@ class MainActivity: FlutterActivity() {
         }
     }
 
-    private fun launchCamera() {
+    private fun launchCamera(frontCamera: Boolean) {
         try {
+            val outFile = File(cacheDir, "camera_photo_${UUID.randomUUID()}.jpg")
+            pendingCameraFile = outFile
+            val photoUri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", outFile)
+
             val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
-                putExtra("android.intent.extras.CAMERA_FACING", 1)
-                putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
-                putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+                putExtra(MediaStore.EXTRA_OUTPUT, photoUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                if (frontCamera) {
+                    putExtra("android.intent.extras.CAMERA_FACING", 1)
+                    putExtra("android.intent.extras.LENS_FACING_FRONT", 1)
+                    putExtra("android.intent.extra.USE_FRONT_CAMERA", true)
+                }
             }
             startActivityForResult(intent, REQUEST_CAMERA)
         } catch (e: Exception) {
+            pendingCameraFile = null
             pendingPickerResult?.error("CAMERA_ERROR", e.message, null)
             pendingPickerResult = null
         }
@@ -270,11 +472,15 @@ class MainActivity: FlutterActivity() {
         } else if (requestCode == REQUEST_CAMERA_PERM) {
             val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
             if (granted) {
-                launchCamera()
+                launchCamera(pendingUseFrontCamera)
             } else {
-                pendingPickerResult?.error("PERMISSION_DENIED", "Camera permission is required to capture live photo", null)
+                pendingPickerResult?.error("PERMISSION_DENIED", "Camera permission is required to capture photo", null)
                 pendingPickerResult = null
             }
+        } else if (requestCode == REQUEST_NOTIF_PERM) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            pendingNotifResult?.success(granted)
+            pendingNotifResult = null
         }
     }
 
@@ -303,31 +509,38 @@ class MainActivity: FlutterActivity() {
         } else if (requestCode == REQUEST_CAMERA) {
             if (resultCode == Activity.RESULT_OK) {
                 try {
-                    val bitmap = data?.extras?.get("data") as? Bitmap
-                    if (bitmap != null) {
-                        val cacheFile = File(cacheDir, "camera_photo_${UUID.randomUUID()}.jpg")
-                        val outputStream = FileOutputStream(cacheFile)
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, outputStream)
-                        outputStream.close()
-                        pendingPickerResult?.success(cacheFile.absolutePath)
-                    } else if (data?.data != null) {
-                        val uri = data.data!!
-                        val inputStream = contentResolver.openInputStream(uri)
-                        val cacheFile = File(cacheDir, "camera_photo_${UUID.randomUUID()}.jpg")
-                        val outputStream = FileOutputStream(cacheFile)
-                        inputStream?.copyTo(outputStream)
-                        inputStream?.close()
-                        outputStream.close()
-                        pendingPickerResult?.success(cacheFile.absolutePath)
+                    val fullFile = pendingCameraFile
+                    if (fullFile != null && fullFile.exists() && fullFile.length() > 0) {
+                        pendingPickerResult?.success(fullFile.absolutePath)
                     } else {
-                        pendingPickerResult?.success(null)
+                        val bitmap = data?.extras?.get("data") as? Bitmap
+                        if (bitmap != null) {
+                            val cacheFile = File(cacheDir, "camera_photo_${UUID.randomUUID()}.jpg")
+                            val outputStream = FileOutputStream(cacheFile)
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, outputStream)
+                            outputStream.close()
+                            pendingPickerResult?.success(cacheFile.absolutePath)
+                        } else if (data?.data != null) {
+                            val uri = data.data!!
+                            val inputStream = contentResolver.openInputStream(uri)
+                            val cacheFile = File(cacheDir, "camera_photo_${UUID.randomUUID()}.jpg")
+                            val outputStream = FileOutputStream(cacheFile)
+                            inputStream?.copyTo(outputStream)
+                            inputStream?.close()
+                            outputStream.close()
+                            pendingPickerResult?.success(cacheFile.absolutePath)
+                        } else {
+                            pendingPickerResult?.success(null)
+                        }
                     }
                 } catch (e: Exception) {
                     pendingPickerResult?.error("CAMERA_SAVE_ERROR", e.message, null)
                 }
             } else {
+                pendingCameraFile?.delete()
                 pendingPickerResult?.success(null)
             }
+            pendingCameraFile = null
             pendingPickerResult = null
         }
     }

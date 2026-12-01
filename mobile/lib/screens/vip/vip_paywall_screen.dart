@@ -276,25 +276,61 @@ class _VipPaywallScreenState extends State<VipPaywallScreen> {
                       itemCount: vip.whoLikedMe.length,
                       itemBuilder: (ctx, index) {
                         final p = vip.whoLikedMe[index];
+                        final photoUrl = p.photos.isNotEmpty
+                            ? ApiEndpoints.resolveImageUrl(p.photos[0])
+                            : '';
                         return Container(
                           decoration: BoxDecoration(
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(18),
                             boxShadow: AppColors.softShadow,
-                            image: p.photos.isNotEmpty
-                                ? DecorationImage(image: NetworkImage(p.photos[0]), fit: BoxFit.cover)
-                                : null,
                           ),
-                          alignment: Alignment.bottomLeft,
-                          padding: const EdgeInsets.all(12),
-                          child: Text(
-                            '${p.displayName}, ${p.age}',
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              shadows: [Shadow(color: Colors.black, blurRadius: 6)],
-                            ),
+                          clipBehavior: Clip.antiAlias,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (photoUrl.isNotEmpty)
+                                Image.network(
+                                  photoUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => Container(
+                                    color: AppColors.surface,
+                                    child: const Icon(Icons.person, size: 48, color: AppColors.textMuted),
+                                  ),
+                                )
+                              else
+                                Container(
+                                  color: AppColors.surface,
+                                  child: const Icon(Icons.person, size: 48, color: AppColors.textMuted),
+                                ),
+                              Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.transparent,
+                                      Colors.black.withValues(alpha: 0.72),
+                                    ],
+                                    stops: const [0.55, 1.0],
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                left: 12,
+                                right: 12,
+                                bottom: 12,
+                                child: Text(
+                                  '${p.displayName}, ${p.age}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    shadows: [Shadow(color: Colors.black, blurRadius: 6)],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         );
                       },

@@ -22,6 +22,10 @@ class NativeAudioService {
   static final StreamController<String> _completionController = StreamController<String>.broadcast();
   static Stream<String> get onAudioCompleted => _completionController.stream;
 
+  static final StreamController<String> _errorController = StreamController<String>.broadcast();
+  static Stream<String> get onAudioError => _errorController.stream;
+
+  static final Map<String, String> _localAudioCache = {};
   static bool _initialized = false;
   static String? _currentlyPlayingPath;
   static String? get currentlyPlayingPath => _currentlyPlayingPath;
@@ -36,7 +40,9 @@ class NativeAudioService {
         _currentlyPlayingPath = null;
         _completionController.add(path);
       } else if (call.method == 'onAudioError') {
+        final path = call.arguments?['path']?.toString() ?? '';
         _currentlyPlayingPath = null;
+        _errorController.add(path);
         _completionController.add('error');
       }
     });
@@ -98,13 +104,55 @@ class NativeAudioService {
     } catch (_) {}
   }
 
-  // Play Audio (Supports Local File Path or Web HTTP URL)
+  // Play Audio (Downloads remote audio into local cache first for 100% reliable MediaPlayer playback)
   static Future<bool> playAudio(String pathOrUrl) async {
     init();
     try {
-      final resolvedUrl = ApiEndpoints.resolveImageUrl(pathOrUrl);
-      _currentlyPlayingPath = resolvedUrl;
-      await _channel.invokeMethod('playAudio', {'path': resolvedUrl});
+      await stopAudio();
+      if (pathOrUrl.trim().isEmpty) return false;
+
+      String playPath = pathOrUrl;
+      final localDirect = File(pathOrUrl);
+
+      if (!localDirect.existsSync()) {
+        final resolvedUrl = ApiEndpoints.resolveImageUrl(pathOrUrl);
+        final cached = _localAudioCache[resolvedUrl];
+
+        if (cached != null && File(cached).existsSync() && File(cached).lengthSync() > 0) {
+          playPath = cached;
+        } else if (resolvedUrl.startsWith('http://') || resolvedUrl.startsWith('https://')) {
+          final tempFile = File(
+            '${Directory.systemTemp.path}/yaalu_voice_${resolvedUrl.hashCode.abs()}.m4a',
+          );
+
+          if (tempFile.existsSync() && tempFile.lengthSync() > 0) {
+            _localAudioCache[resolvedUrl] = tempFile.path;
+            playPath = tempFile.path;
+          } else {
+            final token = await SecureStorageService.getAccessToken();
+            final res = await http
+                .get(
+                  Uri.parse(resolvedUrl),
+                  headers: {
+                    if (token != null) 'Authorization': 'Bearer $token',
+                  },
+                )
+                .timeout(const Duration(seconds: 20));
+
+            if (res.statusCode < 200 || res.statusCode >= 300 || res.bodyBytes.isEmpty) {
+              return false;
+            }
+            await tempFile.writeAsBytes(res.bodyBytes, flush: true);
+            _localAudioCache[resolvedUrl] = tempFile.path;
+            playPath = tempFile.path;
+          }
+        } else {
+          return false;
+        }
+      }
+
+      _currentlyPlayingPath = playPath;
+      await _channel.invokeMethod('playAudio', {'path': playPath});
       return true;
     } catch (_) {
       _currentlyPlayingPath = null;
@@ -133,6 +181,11 @@ class NativeAudioService {
   // Upload Voice Recording to Yaalu Backend
   static Future<String?> uploadVoiceNote(String filePath, int durationSeconds) async {
     try {
+      final file = File(filePath);
+      if (!await file.exists() || await file.length() == 0) {
+        return null;
+      }
+
       final token = await SecureStorageService.getAccessToken();
       final uri = Uri.parse('${ApiEndpoints.baseUrl}/chat/upload-voice');
 
@@ -146,19 +199,20 @@ class NativeAudioService {
       final durationStr = '$minutes:${seconds.toString().padLeft(2, '0')}';
       request.fields['duration'] = durationStr;
 
-      final file = File(filePath);
-      if (await file.exists()) {
-        final multipartFile = await http.MultipartFile.fromPath('voice', file.path);
-        request.files.add(multipartFile);
-      }
+      final multipartFile = await http.MultipartFile.fromPath('voice', file.path);
+      request.files.add(multipartFile);
 
-      final streamedRes = await request.send();
+      final streamedRes = await request.send().timeout(const Duration(seconds: 30));
       final res = await http.Response.fromStream(streamedRes);
 
       if (res.statusCode == 200 || res.statusCode == 201) {
         final data = jsonDecode(res.body);
         if (data['success'] == true && data['data'] != null) {
-          return data['data']['audioUrl']?.toString() ?? data['data']['fullUrl']?.toString();
+          final audioUrl = data['data']['audioUrl']?.toString() ?? data['data']['fullUrl']?.toString();
+          if (audioUrl != null && audioUrl.isNotEmpty) {
+            _localAudioCache[ApiEndpoints.resolveImageUrl(audioUrl)] = filePath;
+          }
+          return audioUrl;
         }
       }
       return null;
