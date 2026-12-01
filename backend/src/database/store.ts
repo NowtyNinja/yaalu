@@ -475,23 +475,15 @@ class DataStore {
     return updatedProfile;
   }
 
-  // Helper: identify admin, staff, and reviewer accounts that must remain hidden from normal users
-  private isHiddenAdminOrStaff(targetUser: User): boolean {
-    if (
+  // Helper: identify admin accounts that must remain hidden from normal users
+  private isHiddenAdminAccount(targetUser: User): boolean {
+    return (
+      targetUser.role === 'admin' ||
       targetUser.phone === '+94770000000' ||
       targetUser.phone === '+94711111111' ||
       targetUser.phone === '+94786799544' ||
-      targetUser.id === 'yaalu-official-support' ||
-      targetUser.role !== 'user'
-    ) {
-      return true;
-    }
-    for (const staff of this.staffMembers.values()) {
-      if (staff.isActive && staff.phone === targetUser.phone) {
-        return true;
-      }
-    }
-    return false;
+      targetUser.id === 'yaalu-official-support'
+    );
   }
 
   // --- Discovery Engine & Swipe Stack ---
@@ -517,7 +509,7 @@ class DataStore {
     }
 
     const blockedSet = new Set(currentUser.blockedUserIds);
-    const results: Array<UserProfile & { distanceKm: number }> = [];
+    const eligible: Array<UserProfile & { distanceKm: number }> = [];
 
     const userLat = currentProfile.location.latitude;
     const userLon = currentProfile.location.longitude;
@@ -532,8 +524,8 @@ class DataStore {
       if (!targetUser || targetUser.isBanned || targetUser.isDeleted) continue;
       if (targetUser.isBot && targetUser.botConfig && !targetUser.botConfig.enabled) continue;
 
-      // Hide all Admin, Staff & Reviewer accounts from normal users
-      if (this.isHiddenAdminOrStaff(targetUser) && currentUser.role !== 'admin') {
+      // Hide ONLY Admin accounts from normal users
+      if (this.isHiddenAdminAccount(targetUser) && currentUser.role !== 'admin') {
         continue;
       }
 
@@ -548,13 +540,6 @@ class DataStore {
       // Age filter
       if (profile.age < minAge || profile.age > maxAge) continue;
 
-      // Heterosexual Couple Matching: Strictly opposite gender in discovery deck
-      // Male users see Female profiles; Female users see Male profiles
-      const curGender = (currentProfile.gender || '').toLowerCase();
-      const tgtGender = (profile.gender || '').toLowerCase();
-      if (curGender === 'male' && tgtGender !== 'female') continue;
-      if (curGender === 'female' && tgtGender !== 'male') continue;
-
       // Calculate real geospatial distance (Haversine)
       const distance = calculateDistanceKm(
         userLat,
@@ -567,10 +552,21 @@ class DataStore {
       const isVip = currentUser.subscriptionTier !== 'free';
       if (!isVip && distance > maxDistanceKm) continue;
 
-      results.push({
+      eligible.push({
         ...profile,
         distanceKm: distance,
       });
+    }
+
+    // Prefer opposite gender; if none exist yet (e.g., new female user before male users join), fall back to eligible non-admin profiles
+    const curGender = (currentProfile.gender || '').toLowerCase();
+    let results = eligible;
+    if (curGender === 'male') {
+      const opposite = eligible.filter((p) => (p.gender || '').toLowerCase() === 'female');
+      if (opposite.length > 0) results = opposite;
+    } else if (curGender === 'female') {
+      const opposite = eligible.filter((p) => (p.gender || '').toLowerCase() === 'male');
+      if (opposite.length > 0) results = opposite;
     }
 
     // Sort boosted profiles first, then by distance
@@ -602,7 +598,7 @@ class DataStore {
     if (!currentUser || !currentProfile) return [];
 
     const blockedSet = new Set(currentUser.blockedUserIds);
-    const results: Array<UserProfile & { distanceKm: number }> = [];
+    const eligible: Array<UserProfile & { distanceKm: number }> = [];
 
     const userLat = currentProfile.location.latitude;
     const userLon = currentProfile.location.longitude;
@@ -621,8 +617,8 @@ class DataStore {
       if (!targetUser || targetUser.isBanned || targetUser.isDeleted) continue;
       if (targetUser.isBot && targetUser.botConfig && !targetUser.botConfig.enabled) continue;
 
-      // Hide all Admin, Staff & Reviewer accounts from normal users
-      if (this.isHiddenAdminOrStaff(targetUser) && currentUser.role !== 'admin') {
+      // Hide ONLY Admin accounts from normal users
+      if (this.isHiddenAdminAccount(targetUser) && currentUser.role !== 'admin') {
         continue;
       }
 
@@ -642,13 +638,9 @@ class DataStore {
         continue;
       }
 
-      // Gender filter (Default to opposite gender if not explicitly searching for a specific gender)
+      // Explicit gender filter if provided
       if (genderFilter && genderFilter !== 'all') {
         if (profile.gender.toLowerCase() !== genderFilter) continue;
-      } else {
-        const curGender = (currentProfile.gender || '').toLowerCase();
-        if (curGender === 'male' && profile.gender.toLowerCase() !== 'female') continue;
-        if (curGender === 'female' && profile.gender.toLowerCase() !== 'male') continue;
       }
 
       // District filter
@@ -692,10 +684,22 @@ class DataStore {
         profile.location.longitude
       );
 
-      results.push({
+      eligible.push({
         ...profile,
         distanceKm: distance,
       });
+    }
+
+    let results = eligible;
+    if (!genderFilter || genderFilter === 'all') {
+      const curGender = (currentProfile.gender || '').toLowerCase();
+      if (curGender === 'male') {
+        const opposite = eligible.filter((p) => (p.gender || '').toLowerCase() === 'female');
+        if (opposite.length > 0) results = opposite;
+      } else if (curGender === 'female') {
+        const opposite = eligible.filter((p) => (p.gender || '').toLowerCase() === 'male');
+        if (opposite.length > 0) results = opposite;
+      }
     }
 
     // Sort: Verified and boosted first, then by closest distance
@@ -840,7 +844,7 @@ class DataStore {
     if (!user) throw new Error('User not found');
 
     const targetUser = this.getUserById(toUserId);
-    if (!targetUser || (user.role !== 'admin' && this.isHiddenAdminOrStaff(targetUser))) {
+    if (!targetUser || (user.role !== 'admin' && this.isHiddenAdminAccount(targetUser))) {
       throw new Error('User not found');
     }
 
@@ -1058,7 +1062,7 @@ class DataStore {
     for (const id of likerUserIds) {
       const likerUser = this.getUserById(id);
       if (!likerUser || likerUser.isBanned || likerUser.isDeleted) continue;
-      if (user && user.role !== 'admin' && this.isHiddenAdminOrStaff(likerUser)) continue;
+      if (user && user.role !== 'admin' && this.isHiddenAdminAccount(likerUser)) continue;
       const p = this.getProfileByUserId(id);
       if (p) profiles.push(p);
     }
@@ -1076,7 +1080,7 @@ class DataStore {
         const otherUserId = match.user1Id === userId ? match.user2Id : match.user1Id;
         const otherUser = this.getUserById(otherUserId);
         if (!otherUser || otherUser.isBanned || otherUser.isDeleted) continue;
-        if (requestingUser && requestingUser.role !== 'admin' && this.isHiddenAdminOrStaff(otherUser)) {
+        if (requestingUser && requestingUser.role !== 'admin' && this.isHiddenAdminAccount(otherUser)) {
           continue;
         }
         const profile = this.getProfileByUserId(otherUserId);
