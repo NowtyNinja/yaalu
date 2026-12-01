@@ -5,6 +5,7 @@ import { sendSuccess, sendError } from '../utils/response';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logger } from '../utils/logger';
 import { sendUserNotification } from '../sockets/chatSocket';
+import { BotService } from '../services/botService';
 
 // Record Swipe Schema
 export const recordSwipeSchema = z.object({
@@ -72,6 +73,12 @@ export class SwipeController {
           preview: `${senderName} matched with you on Yaalu! Start chatting now 💕`,
           body: `${senderName} matched with you on Yaalu! Start chatting now 💕`,
         });
+
+        // Trigger delayed automatic greeting if matched with a female bot account
+        const targetUser = db.getUserById(targetUserId);
+        if (targetUser?.isBot && result.match) {
+          BotService.scheduleBotGreeting(result.match.id, targetUserId, fromUserId);
+        }
       } else if (result.isMatch) {
         matchedProfile = db.getProfileByUserId(targetUserId);
       } else if (action === 'superlike') {

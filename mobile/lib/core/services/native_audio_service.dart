@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../constants/api_endpoints.dart';
@@ -26,9 +27,12 @@ class NativeAudioService {
   static Stream<String> get onAudioError => _errorController.stream;
 
   static final Map<String, String> _localAudioCache = {};
+  static String? _cacheDirPath;
   static bool _initialized = false;
   static String? _currentlyPlayingPath;
   static String? get currentlyPlayingPath => _currentlyPlayingPath;
+  static bool _lastPlaybackWasMuted = false;
+  static bool get lastPlaybackWasMuted => _lastPlaybackWasMuted;
 
   static void init() {
     if (_initialized) return;
@@ -37,15 +41,53 @@ class NativeAudioService {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onAudioCompleted') {
         final path = call.arguments?['path']?.toString() ?? '';
-        _currentlyPlayingPath = null;
-        _completionController.add(path);
+        if (_currentlyPlayingPath == null || path.isEmpty || _currentlyPlayingPath == path) {
+          _currentlyPlayingPath = null;
+          _completionController.add(path);
+        }
       } else if (call.method == 'onAudioError') {
         final path = call.arguments?['path']?.toString() ?? '';
-        _currentlyPlayingPath = null;
-        _errorController.add(path);
-        _completionController.add('error');
+        _evictCachedFile(path);
+        if (_currentlyPlayingPath == null || path.isEmpty || _currentlyPlayingPath == path) {
+          _currentlyPlayingPath = null;
+          _errorController.add(path);
+          _completionController.add('error');
+        }
       }
     });
+  }
+
+  static void _evictCachedFile(String path) {
+    if (path.isEmpty) return;
+    _localAudioCache.removeWhere((_, cachedPath) => cachedPath == path);
+    try {
+      final f = File(path);
+      if (f.existsSync() && f.path.contains('yaalu_audio')) {
+        f.deleteSync();
+      }
+    } catch (_) {}
+  }
+
+  static Future<Directory> _getAudioCacheDir() async {
+    if (_cacheDirPath == null) {
+      try {
+        final nativeCache = await _channel.invokeMethod<String>('getCacheDir');
+        if (nativeCache != null && nativeCache.isNotEmpty) {
+          _cacheDirPath = nativeCache;
+        }
+      } catch (_) {}
+    }
+    final basePath = _cacheDirPath ?? Directory.systemTemp.path;
+    final dir = Directory('$basePath/yaalu_audio');
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
+  static String _cacheFileNameForUrl(String url) {
+    final digest = sha256.convert(utf8.encode(url)).toString().substring(0, 24);
+    return 'voice_$digest.m4a';
   }
 
   // Request/check recording permission
@@ -104,30 +146,35 @@ class NativeAudioService {
     } catch (_) {}
   }
 
-  // Play Audio (Downloads remote audio into local cache first for 100% reliable MediaPlayer playback)
+  // Play Audio (Downloads remote audio into app cacheDir first for reliable MediaPlayer playback)
   static Future<bool> playAudio(String pathOrUrl) async {
     init();
+    _lastPlaybackWasMuted = false;
+    String? playPath;
+
     try {
       await stopAudio();
       if (pathOrUrl.trim().isEmpty) return false;
 
-      String playPath = pathOrUrl;
       final localDirect = File(pathOrUrl);
+      String? resolvedRemoteUrl;
 
-      if (!localDirect.existsSync()) {
+      if (localDirect.existsSync() && localDirect.lengthSync() > 0) {
+        playPath = pathOrUrl;
+      } else {
         final resolvedUrl = ApiEndpoints.resolveImageUrl(pathOrUrl);
+        resolvedRemoteUrl = resolvedUrl;
         final cached = _localAudioCache[resolvedUrl];
 
-        if (cached != null && File(cached).existsSync() && File(cached).lengthSync() > 0) {
+        if (cached != null && File(cached).existsSync() && File(cached).lengthSync() > 64) {
           playPath = cached;
         } else if (resolvedUrl.startsWith('http://') || resolvedUrl.startsWith('https://')) {
-          final tempFile = File(
-            '${Directory.systemTemp.path}/yaalu_voice_${resolvedUrl.hashCode.abs()}.m4a',
-          );
+          final cacheDir = await _getAudioCacheDir();
+          final cacheFile = File('${cacheDir.path}/${_cacheFileNameForUrl(resolvedUrl)}');
 
-          if (tempFile.existsSync() && tempFile.lengthSync() > 0) {
-            _localAudioCache[resolvedUrl] = tempFile.path;
-            playPath = tempFile.path;
+          if (cacheFile.existsSync() && cacheFile.lengthSync() > 64) {
+            _localAudioCache[resolvedUrl] = cacheFile.path;
+            playPath = cacheFile.path;
           } else {
             final token = await SecureStorageService.getAccessToken();
             final res = await http
@@ -139,12 +186,19 @@ class NativeAudioService {
                 )
                 .timeout(const Duration(seconds: 20));
 
-            if (res.statusCode < 200 || res.statusCode >= 300 || res.bodyBytes.isEmpty) {
+            final contentType = (res.headers['content-type'] ?? '').toLowerCase();
+            final isErrorPayload =
+                contentType.contains('text/html') || contentType.contains('application/json');
+
+            if (res.statusCode < 200 ||
+                res.statusCode >= 300 ||
+                res.bodyBytes.length <= 64 ||
+                isErrorPayload) {
               return false;
             }
-            await tempFile.writeAsBytes(res.bodyBytes, flush: true);
-            _localAudioCache[resolvedUrl] = tempFile.path;
-            playPath = tempFile.path;
+            await cacheFile.writeAsBytes(res.bodyBytes, flush: true);
+            _localAudioCache[resolvedUrl] = cacheFile.path;
+            playPath = cacheFile.path;
           }
         } else {
           return false;
@@ -152,9 +206,29 @@ class NativeAudioService {
       }
 
       _currentlyPlayingPath = playPath;
-      await _channel.invokeMethod('playAudio', {'path': playPath});
-      return true;
+      try {
+        final playRes = await _channel.invokeMapMethod<String, dynamic>('playAudio', {'path': playPath});
+        final streamVol = (playRes?['streamVolume'] as num?)?.toInt() ?? -1;
+        _lastPlaybackWasMuted = streamVol == 0;
+        return true;
+      } catch (_) {
+        _evictCachedFile(playPath);
+        if (resolvedRemoteUrl != null && playPath != resolvedRemoteUrl) {
+          _currentlyPlayingPath = resolvedRemoteUrl;
+          final fallbackRes = await _channel.invokeMapMethod<String, dynamic>(
+            'playAudio',
+            {'path': resolvedRemoteUrl},
+          );
+          final streamVol = (fallbackRes?['streamVolume'] as num?)?.toInt() ?? -1;
+          _lastPlaybackWasMuted = streamVol == 0;
+          return true;
+        }
+        rethrow;
+      }
     } catch (_) {
+      if (playPath != null) {
+        _evictCachedFile(playPath);
+      }
       _currentlyPlayingPath = null;
       return false;
     }

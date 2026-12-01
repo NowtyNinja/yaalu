@@ -168,6 +168,11 @@
           <span class="text-base leading-none">💬</span>
           SMS Gateway (Notify.lk)
         </button>
+        <button onclick="switchTab('bots')" id="tabBtnBots" class="pb-3 text-sm font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition-colors flex items-center gap-2">
+          <span class="text-base leading-none">🤖</span>
+          Female Bots &amp; Chat Control
+          <span id="botsCountBadge" class="bg-rose-100 text-coral text-[10px] px-2 py-0.5 rounded-full font-extrabold">0</span>
+        </button>
       </nav>
 
       <div class="flex items-center gap-2">
@@ -430,6 +435,145 @@
       </div>
     </section>
 
+    <!-- TAB 5: FEMALE BOT ACCOUNTS & CHAT SETTINGS CONTROL -->
+    <section id="panelBots" class="space-y-6 hidden">
+      <!-- Global Banner & Quick Actions -->
+      <div class="bg-gradient-to-r from-slate-900 via-rose-950 to-slate-900 text-white rounded-3xl p-6 shadow-xl border border-slate-700">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2.5 mb-1.5">
+              <span class="text-2xl">🤖</span>
+              <h3 class="text-lg font-black tracking-tight">Female Bot Accounts &amp; Master Chat Control</h3>
+              <span id="botsActiveSummaryBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                Loading bots...
+              </span>
+            </div>
+            <p class="text-xs text-slate-300 max-w-2xl">
+              Control chat settings for all female bot accounts together or customize each bot individually, inspect live conversations, and reply manually as any bot.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="seedDefaultBots()" class="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold border border-white/15 transition-all">
+              🔄 Seed 5 Default Bots
+            </button>
+            <button onclick="openCreateBotModal()" class="px-4 py-2 bg-gradient-to-r from-coral to-rose-500 hover:opacity-95 text-white rounded-xl text-xs font-bold shadow-lg shadow-coral/30 transition-all">
+              + Create Female Bot
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Global Chat Settings (Control ALL Bots at Once) -->
+      <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h4 class="font-extrabold text-slate-900 text-base flex items-center gap-2">
+              <span>🎛️</span> Global Chat Settings (Control All Bots)
+            </h4>
+            <p class="text-xs text-slate-500">Save and push these chat settings to every female bot account in one click.</p>
+          </div>
+          <span class="text-[11px] font-bold text-coral bg-coral-light px-3 py-1 rounded-full">Master Sync Control</span>
+        </div>
+
+        <form id="globalBotConfigForm" onsubmit="saveGlobalBotConfig(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <label class="flex items-center justify-between p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50">
+              <div>
+                <div class="text-xs font-bold text-slate-800">Bots Enabled</div>
+                <div class="text-[11px] text-slate-500">Visible in Discovery &amp; Chat</div>
+              </div>
+              <input type="checkbox" id="globalBotEnabled" class="w-4 h-4 accent-coral rounded" />
+            </label>
+
+            <label class="flex items-center justify-between p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50">
+              <div>
+                <div class="text-xs font-bold text-slate-800">Auto-Match on Like</div>
+                <div class="text-[11px] text-slate-500">Instant match on right swipe</div>
+              </div>
+              <input type="checkbox" id="globalBotAutoMatch" class="w-4 h-4 accent-coral rounded" />
+            </label>
+
+            <label class="flex items-center justify-between p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50">
+              <div>
+                <div class="text-xs font-bold text-slate-800">Auto-Greeting</div>
+                <div class="text-[11px] text-slate-500">Send first message on match</div>
+              </div>
+              <input type="checkbox" id="globalBotAutoGreeting" class="w-4 h-4 accent-coral rounded" />
+            </label>
+
+            <label class="flex items-center justify-between p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 cursor-pointer hover:bg-slate-50">
+              <div>
+                <div class="text-xs font-bold text-slate-800">Auto-Reply Chat</div>
+                <div class="text-[11px] text-slate-500">Reply to user messages</div>
+              </div>
+              <input type="checkbox" id="globalBotAutoReply" class="w-4 h-4 accent-coral rounded" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Reply Mode</label>
+              <select id="globalBotReplyMode" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50 focus:bg-white">
+                <option value="smart_singlish">🇱🇰 Smart Singlish + English</option>
+                <option value="english_friendly">💬 Friendly English</option>
+                <option value="custom_list">📝 Custom Replies Only</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Typing &amp; Reply Delay (ms)</label>
+              <input type="number" id="globalBotDelayMs" min="500" max="25000" step="100" value="1800"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold bg-slate-50 focus:bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Persona / Tone Note</label>
+              <input type="text" id="globalBotPersona" placeholder="Warm, playful Sri Lankan girl..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-slate-50 focus:bg-white" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Auto-Greeting Message (use {name} for user's first name)</label>
+            <input type="text" id="globalBotGreetingMsg" placeholder="Hey {name}! 😊 So happy we matched on Yaalu!"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Custom Reply Pool (one message per line)</label>
+            <textarea id="globalBotCustomReplies" rows="4" placeholder="Enter one reply per line..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium leading-relaxed"></textarea>
+          </div>
+
+          <div id="globalBotSaveAlert" class="hidden p-3 rounded-xl text-xs font-bold"></div>
+
+          <div class="flex flex-col sm:flex-row gap-3">
+            <button type="submit" id="saveAllBotsBtn"
+              class="flex-1 py-3.5 bg-gradient-to-r from-coral to-rose-500 text-white rounded-xl font-bold text-sm shadow-md shadow-coral/30 hover:opacity-95 transition-all">
+              ⚡ Save &amp; Apply Settings to ALL Female Bots
+            </button>
+            <button type="button" onclick="saveGlobalBotConfig(null, false)"
+              class="px-5 py-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-all">
+              Save Defaults Only
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Female Bot Accounts Grid -->
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h4 class="font-extrabold text-slate-900 text-base">Managed Female Bot Accounts</h4>
+          <button onclick="loadBots()" class="text-xs font-bold text-slate-600 bg-white border border-slate-200 px-3 py-1.5 rounded-xl hover:bg-slate-50">
+            🔄 Refresh Bots
+          </button>
+        </div>
+        <div id="botsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="col-span-full p-8 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
+            Loading female bot accounts...
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- VIP GRANT MODAL -->
@@ -450,6 +594,148 @@
       <div class="mt-6 flex gap-3">
         <button onclick="closeVipModal()" class="flex-1 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200">Cancel</button>
         <button onclick="submitGrantVip()" class="flex-1 py-2.5 text-xs font-bold text-white bg-coral rounded-xl hover:bg-coral-hover shadow-md shadow-coral/30">Activate VIP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOT INDIVIDUAL SETTINGS MODAL -->
+  <div id="botEditModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">Edit Bot Profile &amp; Chat Settings</h3>
+          <p class="text-xs text-slate-500" id="editBotSubtitle">Customize individual bot behavior</p>
+        </div>
+        <button onclick="closeEditBotModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg px-2">✕</button>
+      </div>
+      <input type="hidden" id="editBotId" />
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="sm:col-span-2">
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Display Name</label>
+          <input type="text" id="editBotName" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Age</label>
+          <input type="number" id="editBotAge" min="18" max="60" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Home District / City</label>
+          <input type="text" id="editBotDistrict" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Primary Photo URL</label>
+          <input type="text" id="editBotPhoto" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Bio</label>
+        <textarea id="editBotBio" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium"></textarea>
+      </div>
+
+      <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-3">
+        <div class="text-xs font-extrabold text-slate-800 uppercase">Individual Chat Controls</div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs font-semibold">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="editBotEnabled" class="w-4 h-4 accent-coral" /> Bot Enabled
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="editBotAutoMatch" class="w-4 h-4 accent-coral" /> Auto-Match on Like
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="editBotAutoGreeting" class="w-4 h-4 accent-coral" /> Auto-Greeting
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="editBotAutoReply" class="w-4 h-4 accent-coral" /> Auto-Reply Chat
+          </label>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Reply Mode</label>
+            <select id="editBotReplyMode" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white">
+              <option value="smart_singlish">🇱🇰 Smart Singlish + English</option>
+              <option value="english_friendly">💬 Friendly English</option>
+              <option value="custom_list">📝 Custom Replies Only</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Reply Delay (ms)</label>
+            <input type="number" id="editBotDelayMs" min="500" max="25000" step="100" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">Auto-Greeting Message</label>
+          <input type="text" id="editBotGreetingMsg" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-1">Custom Replies (one per line)</label>
+          <textarea id="editBotCustomReplies" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium bg-white"></textarea>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-3 pt-2">
+        <button onclick="deleteSelectedBot()" class="px-3.5 py-2.5 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded-xl">
+          🗑️ Delete Bot
+        </button>
+        <div class="flex gap-2">
+          <button onclick="closeEditBotModal()" class="px-4 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200">Cancel</button>
+          <button onclick="submitEditBot()" class="px-5 py-2.5 text-xs font-bold text-white bg-coral rounded-xl hover:bg-coral-hover shadow-md shadow-coral/30">Save Bot Settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREATE BOT MODAL -->
+  <div id="botCreateModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-lg font-extrabold text-slate-900">Create Female Bot Account</h3>
+        <button onclick="closeCreateBotModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg px-2">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Name</label>
+            <input type="text" id="newBotName" placeholder="e.g. Oshadi Fernando" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Age</label>
+            <input type="number" id="newBotAge" value="22" min="18" max="60" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">District / City</label>
+          <input type="text" id="newBotDistrict" value="Colombo" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Photo URL (optional)</label>
+          <input type="text" id="newBotPhoto" placeholder="https://images.unsplash.com/..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Bio</label>
+          <textarea id="newBotBio" rows="2" placeholder="Coffee lover & beach sunsets ☕✨" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium"></textarea>
+        </div>
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button onclick="closeCreateBotModal()" class="flex-1 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200">Cancel</button>
+        <button onclick="submitCreateBot()" class="flex-1 py-2.5 text-xs font-bold text-white bg-coral rounded-xl hover:bg-coral-hover shadow-md shadow-coral/30">Create Bot</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOT LIVE CHATS MODAL -->
+  <div id="botChatsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-3xl w-full p-6 shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900" id="botChatsTitle">Bot Conversations</h3>
+          <p class="text-xs text-slate-500">Inspect active matches and reply manually as this bot</p>
+        </div>
+        <button onclick="closeBotChatsModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg px-2">✕</button>
+      </div>
+      <div id="botChatsBody" class="flex-1 overflow-y-auto space-y-3 min-h-[260px]">
+        <div class="text-center text-slate-400 py-10 text-sm">Loading conversations...</div>
       </div>
     </div>
   </div>
@@ -587,8 +873,9 @@
       document.getElementById('panelPayments').classList.toggle('hidden', tab !== 'payments');
       document.getElementById('panelReports').classList.toggle('hidden', tab !== 'reports');
       document.getElementById('panelFirebase').classList.toggle('hidden', tab !== 'firebase');
+      document.getElementById('panelBots').classList.toggle('hidden', tab !== 'bots');
 
-      const tabs = ['Users', 'Payments', 'Reports', 'Firebase'];
+      const tabs = ['Users', 'Payments', 'Reports', 'Firebase', 'Bots'];
       tabs.forEach(t => {
         const btn = document.getElementById('tabBtn' + t);
         if (!btn) return;
@@ -600,6 +887,8 @@
 
       if (tab === 'firebase') {
         loadFirebaseConfig();
+      } else if (tab === 'bots') {
+        loadBots();
       }
     }
 
@@ -622,6 +911,7 @@
         loadUsers(),
         loadPayments(),
         loadReports(),
+        loadBots(),
       ]);
     }
 
@@ -677,6 +967,7 @@
                     <div>
                       <div class="font-bold text-slate-900 flex items-center gap-1.5">
                         ${u.displayName}, ${u.age}
+                        ${u.isBot ? '<span class="px-1.5 py-0.5 text-[10px] font-extrabold rounded bg-rose-100 text-coral">🤖 BOT</span>' : ''}
                         ${isVerified ? '<span class="text-blue-500" title="Verified Blue Badge">🛡️</span>' : ''}
                       </div>
                       <div class="text-xs text-slate-400">${u.gender} • Joined ${new Date(u.createdAt).toLocaleDateString()}</div>
@@ -1075,6 +1366,443 @@
         }
       } catch (e) {
         tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-red-500">Failed to load SMS logs: ${e.message}</td></tr>`;
+      }
+    }
+
+    // --- Female Bot Accounts & Master Chat Control ---
+    let cachedBots = [];
+    let cachedGlobalBotConfig = null;
+    let activeChatBotId = null;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function populateGlobalBotForm(cfg) {
+      if (!cfg) return;
+      document.getElementById('globalBotEnabled').checked = cfg.enabled !== false;
+      document.getElementById('globalBotAutoMatch').checked = cfg.autoMatchOnLike !== false;
+      document.getElementById('globalBotAutoGreeting').checked = cfg.autoGreetingEnabled !== false;
+      document.getElementById('globalBotAutoReply').checked = cfg.autoReplyEnabled !== false;
+      document.getElementById('globalBotReplyMode').value = cfg.replyMode || 'smart_singlish';
+      document.getElementById('globalBotDelayMs').value = cfg.replyDelayMs || 1800;
+      document.getElementById('globalBotPersona').value = cfg.personaPrompt || '';
+      document.getElementById('globalBotGreetingMsg').value = cfg.autoGreetingMessage || '';
+      document.getElementById('globalBotCustomReplies').value = Array.isArray(cfg.customReplies)
+        ? cfg.customReplies.join('\n')
+        : '';
+    }
+
+    async function loadBots() {
+      const grid = document.getElementById('botsGrid');
+      const countBadge = document.getElementById('botsCountBadge');
+      const summaryBadge = document.getElementById('botsActiveSummaryBadge');
+      try {
+        const res = await authFetch(`${API_BASE}/admin/bots`);
+        if (res.success && res.data) {
+          cachedBots = res.data.bots || [];
+          cachedGlobalBotConfig = res.data.globalBotConfig || null;
+          populateGlobalBotForm(cachedGlobalBotConfig);
+
+          const activeCount = cachedBots.filter(b => b.botConfig?.enabled !== false).length;
+          if (countBadge) countBadge.textContent = cachedBots.length;
+          if (summaryBadge) {
+            summaryBadge.textContent = `${activeCount}/${cachedBots.length} Active Bots`;
+          }
+
+          if (!grid) return;
+          if (cachedBots.length === 0) {
+            grid.innerHTML = `
+              <div class="col-span-full p-8 text-center text-slate-400 bg-white rounded-2xl border border-slate-200 space-y-3">
+                <div>No female bot accounts found yet.</div>
+                <button onclick="seedDefaultBots()" class="px-4 py-2 bg-coral text-white text-xs font-bold rounded-xl">Seed 5 Default Female Bots</button>
+              </div>`;
+            return;
+          }
+
+          grid.innerHTML = cachedBots.map(bot => {
+            const cfg = bot.botConfig || {};
+            const isEnabled = cfg.enabled !== false;
+            const autoReply = cfg.autoReplyEnabled !== false;
+            const autoMatch = cfg.autoMatchOnLike !== false;
+            const autoGreet = cfg.autoGreetingEnabled !== false;
+            const photo = (bot.photos && bot.photos.length > 0)
+              ? bot.photos[0]
+              : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80';
+            const modeLabel = cfg.replyMode === 'english_friendly'
+              ? 'English Friendly'
+              : cfg.replyMode === 'custom_list'
+                ? 'Custom Pool'
+                : 'Smart Singlish';
+
+            return `
+              <div class="bg-white rounded-2xl border ${isEnabled ? 'border-slate-200/80' : 'border-slate-200 opacity-75'} shadow-sm p-4 flex flex-col justify-between gap-3">
+                <div>
+                  <div class="flex items-start gap-3">
+                    <img src="${escapeHtml(photo)}" class="w-14 h-14 rounded-2xl object-cover border border-slate-200 shrink-0" />
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center justify-between gap-1">
+                        <h5 class="font-extrabold text-slate-900 text-sm truncate">${escapeHtml(bot.displayName)}, ${bot.age}</h5>
+                        <span class="px-2 py-0.5 text-[10px] font-extrabold rounded-full ${isEnabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
+                          ${isEnabled ? 'ACTIVE' : 'PAUSED'}
+                        </span>
+                      </div>
+                      <div class="text-xs text-slate-500 truncate">📍 ${escapeHtml(bot.homeDistrict)} • ${escapeHtml(bot.phone)}</div>
+                      <div class="text-[11px] text-slate-600 mt-1 line-clamp-2">${escapeHtml(bot.bio)}</div>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-2 mt-3 bg-slate-50 rounded-xl p-2 text-center">
+                    <div>
+                      <div class="text-xs font-extrabold text-slate-900">${bot.matchCount || 0}</div>
+                      <div class="text-[10px] text-slate-500 font-semibold">Matches</div>
+                    </div>
+                    <div>
+                      <div class="text-xs font-extrabold text-slate-900">${bot.messageCount || 0}</div>
+                      <div class="text-[10px] text-slate-500 font-semibold">Messages</div>
+                    </div>
+                    <div>
+                      <div class="text-[11px] font-extrabold text-coral truncate">${escapeHtml(modeLabel)}</div>
+                      <div class="text-[10px] text-slate-500 font-semibold">${cfg.replyDelayMs || 1800}ms</div>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap gap-1.5 mt-3">
+                    <button onclick="quickToggleBotFlag('${bot.id}', 'enabled', ${!isEnabled})"
+                      class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${isEnabled ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}">
+                      ${isEnabled ? '● Active' : '○ Paused'}
+                    </button>
+                    <button onclick="quickToggleBotFlag('${bot.id}', 'autoReplyEnabled', ${!autoReply})"
+                      class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${autoReply ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">
+                      Auto-Reply: ${autoReply ? 'ON' : 'OFF'}
+                    </button>
+                    <button onclick="quickToggleBotFlag('${bot.id}', 'autoMatchOnLike', ${!autoMatch})"
+                      class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${autoMatch ? 'bg-rose-50 text-coral border-rose-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">
+                      Auto-Match: ${autoMatch ? 'ON' : 'OFF'}
+                    </button>
+                    <button onclick="quickToggleBotFlag('${bot.id}', 'autoGreetingEnabled', ${!autoGreet})"
+                      class="px-2.5 py-1 rounded-lg text-[11px] font-bold border ${autoGreet ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-500 border-slate-200'}">
+                      Greet: ${autoGreet ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex gap-2 pt-2 border-t border-slate-100">
+                  <button onclick="openEditBotModal('${bot.id}')"
+                    class="flex-1 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition-colors">
+                    ⚙️ Chat Settings
+                  </button>
+                  <button onclick="openBotChatsModal('${bot.id}')"
+                    class="flex-1 py-2 text-xs font-bold bg-coral-light hover:bg-rose-100 text-coral rounded-xl transition-colors">
+                    💬 Live Chats
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      } catch (e) {
+        if (grid) {
+          grid.innerHTML = `<div class="col-span-full p-6 text-center text-red-500 bg-white rounded-2xl border border-red-200">${escapeHtml(e.message)}</div>`;
+        }
+      }
+    }
+
+    async function saveGlobalBotConfig(e, applyToAllBots = true) {
+      if (e && e.preventDefault) e.preventDefault();
+      const alertBox = document.getElementById('globalBotSaveAlert');
+      const btn = document.getElementById('saveAllBotsBtn');
+      if (alertBox) alertBox.classList.add('hidden');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Applying Settings...';
+      }
+
+      const payload = {
+        applyToAllBots,
+        enabled: document.getElementById('globalBotEnabled').checked,
+        autoMatchOnLike: document.getElementById('globalBotAutoMatch').checked,
+        autoGreetingEnabled: document.getElementById('globalBotAutoGreeting').checked,
+        autoReplyEnabled: document.getElementById('globalBotAutoReply').checked,
+        replyMode: document.getElementById('globalBotReplyMode').value,
+        replyDelayMs: Number(document.getElementById('globalBotDelayMs').value) || 1800,
+        personaPrompt: document.getElementById('globalBotPersona').value.trim(),
+        autoGreetingMessage: document.getElementById('globalBotGreetingMsg').value.trim(),
+        customReplies: document.getElementById('globalBotCustomReplies').value
+          .split('\n')
+          .map(s => s.trim())
+          .filter(Boolean),
+      };
+
+      try {
+        const res = await authFetch(`${API_BASE}/admin/bots/global`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        if (res.success) {
+          if (alertBox) {
+            alertBox.className = 'p-3 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 block';
+            alertBox.textContent = '✅ ' + (res.message || 'Global bot chat settings applied!');
+          }
+          await loadBots();
+          loadUsers();
+        } else {
+          throw new Error(res.message || 'Failed to save global bot settings');
+        }
+      } catch (err) {
+        if (alertBox) {
+          alertBox.className = 'p-3 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200 block';
+          alertBox.textContent = '❌ ' + err.message;
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '⚡ Save & Apply Settings to ALL Female Bots';
+        }
+      }
+    }
+
+    async function seedDefaultBots() {
+      try {
+        const res = await authFetch(`${API_BASE}/admin/bots/seed`, { method: 'POST' });
+        alert(res.message || 'Female bot accounts synced!');
+        await loadBots();
+        loadUsers();
+        loadStats();
+      } catch (e) {
+        alert('Error seeding bots: ' + e.message);
+      }
+    }
+
+    async function quickToggleBotFlag(botId, key, newVal) {
+      try {
+        const res = await authFetch(`${API_BASE}/admin/bots/${botId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ [key]: newVal }),
+        });
+        if (res.success) {
+          await loadBots();
+        }
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    function openEditBotModal(botId) {
+      const bot = cachedBots.find(b => b.id === botId);
+      if (!bot) return;
+      const cfg = bot.botConfig || {};
+      document.getElementById('editBotId').value = bot.id;
+      document.getElementById('editBotSubtitle').textContent = `${bot.displayName} (${bot.phone})`;
+      document.getElementById('editBotName').value = bot.displayName || '';
+      document.getElementById('editBotAge').value = bot.age || 22;
+      document.getElementById('editBotDistrict').value = bot.homeDistrict || 'Colombo';
+      document.getElementById('editBotPhoto').value = (bot.photos && bot.photos[0]) || '';
+      document.getElementById('editBotBio').value = bot.bio || '';
+
+      document.getElementById('editBotEnabled').checked = cfg.enabled !== false;
+      document.getElementById('editBotAutoMatch').checked = cfg.autoMatchOnLike !== false;
+      document.getElementById('editBotAutoGreeting').checked = cfg.autoGreetingEnabled !== false;
+      document.getElementById('editBotAutoReply').checked = cfg.autoReplyEnabled !== false;
+      document.getElementById('editBotReplyMode').value = cfg.replyMode || 'smart_singlish';
+      document.getElementById('editBotDelayMs').value = cfg.replyDelayMs || 1800;
+      document.getElementById('editBotGreetingMsg').value = cfg.autoGreetingMessage || '';
+      document.getElementById('editBotCustomReplies').value = Array.isArray(cfg.customReplies)
+        ? cfg.customReplies.join('\n')
+        : '';
+
+      document.getElementById('botEditModal').classList.remove('hidden');
+    }
+
+    function closeEditBotModal() {
+      document.getElementById('botEditModal').classList.add('hidden');
+    }
+
+    async function submitEditBot() {
+      const botId = document.getElementById('editBotId').value;
+      const payload = {
+        displayName: document.getElementById('editBotName').value.trim(),
+        age: Number(document.getElementById('editBotAge').value) || 22,
+        homeDistrict: document.getElementById('editBotDistrict').value.trim(),
+        photoUrl: document.getElementById('editBotPhoto').value.trim() || undefined,
+        bio: document.getElementById('editBotBio').value.trim(),
+        enabled: document.getElementById('editBotEnabled').checked,
+        autoMatchOnLike: document.getElementById('editBotAutoMatch').checked,
+        autoGreetingEnabled: document.getElementById('editBotAutoGreeting').checked,
+        autoReplyEnabled: document.getElementById('editBotAutoReply').checked,
+        replyMode: document.getElementById('editBotReplyMode').value,
+        replyDelayMs: Number(document.getElementById('editBotDelayMs').value) || 1800,
+        autoGreetingMessage: document.getElementById('editBotGreetingMsg').value.trim(),
+        customReplies: document.getElementById('editBotCustomReplies').value
+          .split('\n')
+          .map(s => s.trim())
+          .filter(Boolean),
+      };
+
+      try {
+        const res = await authFetch(`${API_BASE}/admin/bots/${botId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+        if (res.success) {
+          closeEditBotModal();
+          await loadBots();
+          loadUsers();
+        } else {
+          alert(res.message || 'Failed to update bot');
+        }
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    async function deleteSelectedBot() {
+      const botId = document.getElementById('editBotId').value;
+      if (!confirm('Delete this bot account?')) return;
+      try {
+        await authFetch(`${API_BASE}/admin/bots/${botId}`, { method: 'DELETE' });
+        closeEditBotModal();
+        await loadBots();
+        loadUsers();
+        loadStats();
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    function openCreateBotModal() {
+      document.getElementById('newBotName').value = '';
+      document.getElementById('newBotAge').value = 22;
+      document.getElementById('newBotDistrict').value = 'Colombo';
+      document.getElementById('newBotPhoto').value = '';
+      document.getElementById('newBotBio').value = '';
+      document.getElementById('botCreateModal').classList.remove('hidden');
+    }
+
+    function closeCreateBotModal() {
+      document.getElementById('botCreateModal').classList.add('hidden');
+    }
+
+    async function submitCreateBot() {
+      const displayName = document.getElementById('newBotName').value.trim();
+      if (!displayName) {
+        alert('Please enter a display name');
+        return;
+      }
+      try {
+        const res = await authFetch(`${API_BASE}/admin/bots`, {
+          method: 'POST',
+          body: JSON.stringify({
+            displayName,
+            age: Number(document.getElementById('newBotAge').value) || 22,
+            homeDistrict: document.getElementById('newBotDistrict').value.trim() || 'Colombo',
+            photoUrl: document.getElementById('newBotPhoto').value.trim() || undefined,
+            bio: document.getElementById('newBotBio').value.trim(),
+          }),
+        });
+        if (res.success) {
+          closeCreateBotModal();
+          await loadBots();
+          loadUsers();
+          loadStats();
+        } else {
+          alert(res.message || 'Failed to create bot');
+        }
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    async function openBotChatsModal(botId) {
+      activeChatBotId = botId;
+      const bot = cachedBots.find(b => b.id === botId);
+      document.getElementById('botChatsTitle').textContent = `💬 ${bot ? bot.displayName : 'Bot'} — Live Conversations`;
+      document.getElementById('botChatsModal').classList.remove('hidden');
+      await refreshBotConversations();
+    }
+
+    function closeBotChatsModal() {
+      document.getElementById('botChatsModal').classList.add('hidden');
+      activeChatBotId = null;
+    }
+
+    async function refreshBotConversations() {
+      if (!activeChatBotId) return;
+      const body = document.getElementById('botChatsBody');
+      body.innerHTML = '<div class="text-center text-slate-400 py-10 text-sm">Loading conversations...</div>';
+
+      try {
+        const res = await authFetch(`${API_BASE}/admin/bots/${activeChatBotId}/conversations`);
+        const conversations = res?.data?.conversations || [];
+        if (conversations.length === 0) {
+          body.innerHTML = '<div class="text-center text-slate-400 py-10 text-sm">No active conversations for this bot yet.</div>';
+          return;
+        }
+
+        body.innerHTML = conversations.map(conv => {
+          const msgsHtml = (conv.messages || []).map(m => {
+            const isBotSender = m.senderId === activeChatBotId;
+            return `
+              <div class="flex ${isBotSender ? 'justify-end' : 'justify-start'}">
+                <div class="max-w-[78%] px-3 py-2 rounded-2xl text-xs ${isBotSender ? 'bg-coral text-white' : 'bg-slate-100 text-slate-800'}">
+                  <div>${escapeHtml(m.content)}</div>
+                  <div class="text-[9px] opacity-75 mt-0.5">${new Date(m.createdAt).toLocaleTimeString()}</div>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="border border-slate-200 rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <div class="font-bold text-slate-900 text-sm">
+                  Chat with ${escapeHtml(conv.otherUser?.displayName || 'User')}
+                  <span class="text-xs font-normal text-slate-500">(${escapeHtml(conv.otherUser?.phone || '')})</span>
+                </div>
+                <span class="text-[11px] text-slate-400">${new Date(conv.lastMessageAt).toLocaleString()}</span>
+              </div>
+              <div class="space-y-2 max-h-48 overflow-y-auto pr-1">${msgsHtml || '<div class="text-xs text-slate-400">No messages yet.</div>'}</div>
+              <div class="flex gap-2 pt-1">
+                <input type="text" id="manualMsg_${conv.matchId}" placeholder="Reply manually as this bot..."
+                  class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs font-medium" />
+                <button onclick="sendManualBotReply('${conv.matchId}')"
+                  class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl">
+                  Send
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        body.innerHTML = `<div class="text-center text-red-500 py-8 text-sm">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function sendManualBotReply(matchId) {
+      if (!activeChatBotId) return;
+      const input = document.getElementById(`manualMsg_${matchId}`);
+      const content = input ? input.value.trim() : '';
+      if (!content) return;
+
+      try {
+        const res = await authFetch(`${API_BASE}/admin/bots/${activeChatBotId}/send-message`, {
+          method: 'POST',
+          body: JSON.stringify({ matchId, content }),
+        });
+        if (res.success) {
+          if (input) input.value = '';
+          await refreshBotConversations();
+          loadBots();
+        } else {
+          alert(res.message || 'Failed to send message');
+        }
+      } catch (e) {
+        alert(e.message);
       }
     }
   </script>

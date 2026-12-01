@@ -113,7 +113,7 @@ function generateContextualReply(
     const dateReplies = isSinglish
       ? [
           `Ooh coffee date ekak maru ne! ☕✨ Oyaa weekend eketh free da?`,
-          `Sure! Mulින් tikak chat karala hondata aduna gamu, ita passe meet wemu 😊💕`,
+          `Sure! Mulin tikak chat karala hondata aduna gamu, ita passe meet wemu 😊💕`,
           `Haha I love ${botInterest} too! Coffee ekakata yanna puluwan lagadi ☕😊`,
         ]
       : [
@@ -316,6 +316,7 @@ export class BotService {
     content: string,
     mediaUrl?: string
   ): Message {
+    clearBotTimers(`reply:${matchId}:${botUserId}`);
     const botProfile = db.getProfileByUserId(botUserId);
     const match = db.matches.get(matchId);
     if (!match) {

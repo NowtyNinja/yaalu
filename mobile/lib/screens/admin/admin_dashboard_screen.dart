@@ -21,13 +21,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   List<dynamic> _payments = [];
   List<dynamic> _reports = [];
   List<dynamic> _staff = [];
+  List<dynamic> _bots = [];
+  Map<String, dynamic> _globalBotConfig = {};
 
   final TextEditingController _userSearchCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _loadAllData();
   }
 
@@ -43,6 +45,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     await Future.wait([
       _fetchStats(),
       _fetchStaff(),
+      _fetchBots(),
       _fetchUsers(_userSearchCtrl.text),
       _fetchPayments(),
       _fetchReports(),
@@ -180,6 +183,74 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
         }
       }
     } catch (_) {}
+  }
+
+  Future<void> _fetchBots() async {
+    try {
+      final res = await http.get(Uri.parse(ApiEndpoints.adminBots), headers: _headers);
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data['success'] == true && data['data'] != null) {
+          if (mounted) {
+            setState(() {
+              _bots = data['data']['bots'] ?? [];
+              _globalBotConfig = Map<String, dynamic>.from(data['data']['globalBotConfig'] ?? {});
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _applyGlobalBotSettings(Map<String, dynamic> payload) async {
+    try {
+      final res = await http.put(
+        Uri.parse(ApiEndpoints.adminBotsGlobal),
+        headers: _headers,
+        body: jsonEncode({...payload, 'applyToAllBots': true}),
+      );
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data['success'] == true) {
+        _showToast(data['message'] ?? 'Applied chat settings to all bots!');
+        await _fetchBots();
+      } else {
+        _showToast(data['message'] ?? 'Failed to update global bot settings');
+      }
+    } catch (e) {
+      _showToast('Network error: $e');
+    }
+  }
+
+  Future<void> _updateSingleBot(String botId, Map<String, dynamic> payload) async {
+    try {
+      final res = await http.patch(
+        Uri.parse(ApiEndpoints.adminBot(botId)),
+        headers: _headers,
+        body: jsonEncode(payload),
+      );
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data['success'] == true) {
+        _showToast('Bot chat settings updated ✓');
+        await _fetchBots();
+      } else {
+        _showToast(data['message'] ?? 'Failed to update bot');
+      }
+    } catch (e) {
+      _showToast('Error updating bot: $e');
+    }
+  }
+
+  Future<void> _seedDefaultBots() async {
+    try {
+      final res = await http.post(Uri.parse(ApiEndpoints.adminBotsSeed), headers: _headers);
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data['success'] == true) {
+        _showToast(data['message'] ?? '5 Female bots ready!');
+        await Future.wait([_fetchBots(), _fetchUsers(_userSearchCtrl.text), _fetchStats()]);
+      }
+    } catch (e) {
+      _showToast('Error seeding bots: $e');
+    }
   }
 
   Future<void> _toggleBan(String userId, bool newBanned) async {
@@ -409,6 +480,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
               text: 'Payments (${_payments.where((p) => p['status'] == 'pending').length})',
             ),
             Tab(
+              icon: const Icon(Icons.smart_toy_rounded, size: 20),
+              text: 'Bots (${_bots.length})',
+            ),
+            Tab(
               icon: const Icon(Icons.shield_rounded, size: 20),
               text: 'Reports (${_reports.length})',
             ),
@@ -424,6 +499,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                 _buildStaffTab(),
                 _buildUsersTab(),
                 _buildPaymentsTab(),
+                _buildBotsTab(),
                 _buildReportsTab(),
               ],
             ),
@@ -1024,6 +1100,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
+                                        if (u['isBot'] == true) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.coralLight,
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: const Text('BOT', style: TextStyle(color: AppColors.coral, fontSize: 9, fontWeight: FontWeight.w800)),
+                                          ),
+                                        ],
                                         if (isVerified) ...[
                                           const SizedBox(width: 4),
                                           const Icon(Icons.verified_rounded, color: Color(0xFF0284C7), size: 16),
@@ -1250,6 +1337,789 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
           ),
         );
       },
+    );
+  }
+
+  // --- Female Bot Accounts & Master Chat Control Tab ---
+  Widget _buildBotsTab() {
+    final gEnabled = _globalBotConfig['enabled'] != false;
+    final gAutoMatch = _globalBotConfig['autoMatchOnLike'] != false;
+    final gAutoGreet = _globalBotConfig['autoGreetingEnabled'] != false;
+    final gAutoReply = _globalBotConfig['autoReplyEnabled'] != false;
+    final gMode = (_globalBotConfig['replyMode'] ?? 'smart_singlish').toString();
+    final gDelay = (_globalBotConfig['replyDelayMs'] ?? 1800).toString();
+
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        // Master Control Card (Control ALL bots together)
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: AppColors.softShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.smart_toy_rounded, color: AppColors.coral, size: 22),
+                      SizedBox(width: 8),
+                      Text(
+                        'ALL BOTS CHAT CONTROL',
+                        style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1),
+                      ),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.coral.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '${_bots.length} Female Bots',
+                      style: const TextStyle(color: AppColors.coral, fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Control All Female Bots',
+                style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Mode: $gMode • Delay: ${gDelay}ms • Auto-Reply: ${gAutoReply ? "ON" : "OFF"}',
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildQuickGlobalChip('Bots Active', gEnabled, (v) => _applyGlobalBotSettings({'enabled': v})),
+                  _buildQuickGlobalChip('Auto-Match', gAutoMatch, (v) => _applyGlobalBotSettings({'autoMatchOnLike': v})),
+                  _buildQuickGlobalChip('Auto-Greet', gAutoGreet, (v) => _applyGlobalBotSettings({'autoGreetingEnabled': v})),
+                  _buildQuickGlobalChip('Auto-Reply', gAutoReply, (v) => _applyGlobalBotSettings({'autoReplyEnabled': v})),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.coral,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: const Text('All Bots Settings', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                      onPressed: _showGlobalBotSettingsDialog,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.14),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    ),
+                    icon: const Icon(Icons.person_add_rounded, size: 18),
+                    label: const Text('Add Bot', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    onPressed: _showCreateBotDialog,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white70,
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.sync_rounded, size: 16),
+                  label: const Text('Ensure 5 Default Female Bots Seeded', style: TextStyle(fontSize: 12)),
+                  onPressed: _seedDefaultBots,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        const Text(
+          'Female Bot Accounts',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.textPrimary),
+        ),
+        const SizedBox(height: 10),
+
+        if (_bots.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.borderLight),
+            ),
+            child: const Center(
+              child: Text('No female bot accounts yet. Tap "Ensure 5 Default Female Bots Seeded" above.',
+                  textAlign: TextAlign.center, style: TextStyle(color: AppColors.textSecondary)),
+            ),
+          )
+        else
+          ..._bots.map((bot) => _buildBotCard(Map<String, dynamic>.from(bot))),
+      ],
+    );
+  }
+
+  Widget _buildQuickGlobalChip(String label, bool active, ValueChanged<bool> onChanged) {
+    return FilterChip(
+      label: Text(
+        '$label: ${active ? "ON" : "OFF"}',
+        style: TextStyle(
+          color: active ? Colors.white : Colors.white70,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      selected: active,
+      onSelected: onChanged,
+      backgroundColor: Colors.white.withValues(alpha: 0.1),
+      selectedColor: AppColors.onlineGreen.withValues(alpha: 0.8),
+      checkmarkColor: Colors.white,
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+    );
+  }
+
+  Widget _buildBotCard(Map<String, dynamic> bot) {
+    final cfg = Map<String, dynamic>.from(bot['botConfig'] ?? {});
+    final isEnabled = cfg['enabled'] != false;
+    final autoReply = cfg['autoReplyEnabled'] != false;
+    final photos = (bot['photos'] as List<dynamic>?) ?? [];
+    final photoUrl = photos.isNotEmpty ? ApiEndpoints.resolveImageUrl(photos[0].toString()) : '';
+    final botId = (bot['id'] ?? '').toString();
+    final name = (bot['displayName'] ?? 'Bot').toString();
+    final age = bot['age'] ?? 22;
+    final district = (bot['homeDistrict'] ?? 'Colombo').toString();
+    final mode = (cfg['replyMode'] ?? 'smart_singlish').toString();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isEnabled ? AppColors.borderLight : Colors.grey.shade300),
+        boxShadow: AppColors.softShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: AppColors.coralLight,
+                backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                child: photoUrl.isEmpty ? Text(name[0], style: const TextStyle(color: AppColors.coral, fontWeight: FontWeight.bold)) : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            '$name, $age',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: isEnabled ? const Color(0xFFE8F5E9) : Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            isEnabled ? 'ACTIVE' : 'PAUSED',
+                            style: TextStyle(
+                              color: isEnabled ? AppColors.onlineGreen : Colors.grey.shade700,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$district • Matches: ${bot['matchCount'] ?? 0} • Msgs: ${bot['messageCount'] ?? 0}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                    Text(
+                      'Mode: $mode • Delay: ${cfg['replyDelayMs'] ?? 1800}ms',
+                      style: const TextStyle(fontSize: 11, color: AppColors.coral, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    const Text('Active', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                    Switch(
+                      value: isEnabled,
+                      activeColor: AppColors.onlineGreen,
+                      onChanged: (v) => _updateSingleBot(botId, {'enabled': v}),
+                    ),
+                    const Text('Auto-Reply', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                    Switch(
+                      value: autoReply,
+                      activeColor: AppColors.coral,
+                      onChanged: (v) => _updateSingleBot(botId, {'autoReplyEnabled': v}),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.settings_rounded, size: 15),
+                  label: const Text('Chat Settings', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  onPressed: () => _showEditBotDialog(bot),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.coral,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.chat_rounded, size: 15),
+                  label: const Text('Live Chats', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  onPressed: () => _showBotConversationsSheet(botId, name),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showGlobalBotSettingsDialog() {
+    bool enabled = _globalBotConfig['enabled'] != false;
+    bool autoMatch = _globalBotConfig['autoMatchOnLike'] != false;
+    bool autoGreet = _globalBotConfig['autoGreetingEnabled'] != false;
+    bool autoReply = _globalBotConfig['autoReplyEnabled'] != false;
+    String replyMode = (_globalBotConfig['replyMode'] ?? 'smart_singlish').toString();
+    double delayMs = ((_globalBotConfig['replyDelayMs'] ?? 1800) as num).toDouble().clamp(500, 15000);
+    final greetCtrl = TextEditingController(text: (_globalBotConfig['autoGreetingMessage'] ?? '').toString());
+    final customList = (_globalBotConfig['customReplies'] as List<dynamic>?)?.join('\n') ?? '';
+    final customCtrl = TextEditingController(text: customList);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Control All Bots Chat Settings', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Bots Enabled', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  value: enabled,
+                  onChanged: (v) => setModalState(() => enabled = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Auto-Match on Right Swipe', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  value: autoMatch,
+                  onChanged: (v) => setModalState(() => autoMatch = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Send Auto-Greeting', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  value: autoGreet,
+                  onChanged: (v) => setModalState(() => autoGreet = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Auto-Reply in Chat', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  value: autoReply,
+                  onChanged: (v) => setModalState(() => autoReply = v),
+                ),
+                const SizedBox(height: 8),
+                const Text('Reply Mode:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                DropdownButtonFormField<String>(
+                  value: replyMode,
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'smart_singlish', child: Text('Smart Singlish + English')),
+                    DropdownMenuItem(value: 'english_friendly', child: Text('Friendly English')),
+                    DropdownMenuItem(value: 'custom_list', child: Text('Custom Replies Only')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setModalState(() => replyMode = val);
+                  },
+                ),
+                const SizedBox(height: 10),
+                Text('Reply Delay: ${delayMs.round()} ms', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                Slider(
+                  value: delayMs,
+                  min: 500,
+                  max: 15000,
+                  divisions: 29,
+                  activeColor: AppColors.coral,
+                  onChanged: (v) => setModalState(() => delayMs = v),
+                ),
+                const Text('Auto-Greeting Template ({name}):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                TextField(
+                  controller: greetCtrl,
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text('Custom Replies (one per line):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                TextField(
+                  controller: customCtrl,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.all(10),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.coral),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _applyGlobalBotSettings({
+                  'enabled': enabled,
+                  'autoMatchOnLike': autoMatch,
+                  'autoGreetingEnabled': autoGreet,
+                  'autoReplyEnabled': autoReply,
+                  'replyMode': replyMode,
+                  'replyDelayMs': delayMs.round(),
+                  'autoGreetingMessage': greetCtrl.text.trim(),
+                  'customReplies': customCtrl.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList(),
+                });
+              },
+              child: const Text('Apply to All Bots', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showEditBotDialog(Map<String, dynamic> bot) {
+    final cfg = Map<String, dynamic>.from(bot['botConfig'] ?? {});
+    final botId = (bot['id'] ?? '').toString();
+    final nameCtrl = TextEditingController(text: (bot['displayName'] ?? '').toString());
+    final districtCtrl = TextEditingController(text: (bot['homeDistrict'] ?? 'Colombo').toString());
+    final bioCtrl = TextEditingController(text: (bot['bio'] ?? '').toString());
+    final greetCtrl = TextEditingController(text: (cfg['autoGreetingMessage'] ?? '').toString());
+    final customCtrl = TextEditingController(
+      text: (cfg['customReplies'] as List<dynamic>?)?.join('\n') ?? '',
+    );
+    bool enabled = cfg['enabled'] != false;
+    bool autoMatch = cfg['autoMatchOnLike'] != false;
+    bool autoGreet = cfg['autoGreetingEnabled'] != false;
+    bool autoReply = cfg['autoReplyEnabled'] != false;
+    String replyMode = (cfg['replyMode'] ?? 'smart_singlish').toString();
+    double delayMs = ((cfg['replyDelayMs'] ?? 1800) as num).toDouble().clamp(500, 15000);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text('Edit Bot: ${bot['displayName']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Display Name'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: districtCtrl,
+                  decoration: const InputDecoration(labelText: 'District / City'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: bioCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Bio'),
+                ),
+                const Divider(height: 20),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Bot Enabled', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  value: enabled,
+                  onChanged: (v) => setModalState(() => enabled = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Auto-Match on Like', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  value: autoMatch,
+                  onChanged: (v) => setModalState(() => autoMatch = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Auto-Greeting', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  value: autoGreet,
+                  onChanged: (v) => setModalState(() => autoGreet = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Auto-Reply', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                  value: autoReply,
+                  onChanged: (v) => setModalState(() => autoReply = v),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: replyMode,
+                  decoration: InputDecoration(
+                    labelText: 'Reply Mode',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'smart_singlish', child: Text('Smart Singlish + English')),
+                    DropdownMenuItem(value: 'english_friendly', child: Text('Friendly English')),
+                    DropdownMenuItem(value: 'custom_list', child: Text('Custom Replies Only')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setModalState(() => replyMode = val);
+                  },
+                ),
+                const SizedBox(height: 10),
+                Text('Reply Delay: ${delayMs.round()} ms', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                Slider(
+                  value: delayMs,
+                  min: 500,
+                  max: 15000,
+                  divisions: 29,
+                  activeColor: AppColors.coral,
+                  onChanged: (v) => setModalState(() => delayMs = v),
+                ),
+                TextField(
+                  controller: greetCtrl,
+                  decoration: const InputDecoration(labelText: 'Auto-Greeting Message'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: customCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Custom Replies (one per line)'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.coral),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _updateSingleBot(botId, {
+                  'displayName': nameCtrl.text.trim(),
+                  'homeDistrict': districtCtrl.text.trim(),
+                  'bio': bioCtrl.text.trim(),
+                  'enabled': enabled,
+                  'autoMatchOnLike': autoMatch,
+                  'autoGreetingEnabled': autoGreet,
+                  'autoReplyEnabled': autoReply,
+                  'replyMode': replyMode,
+                  'replyDelayMs': delayMs.round(),
+                  'autoGreetingMessage': greetCtrl.text.trim(),
+                  'customReplies': customCtrl.text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList(),
+                });
+              },
+              child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCreateBotDialog() {
+    final nameCtrl = TextEditingController();
+    final ageCtrl = TextEditingController(text: '22');
+    final districtCtrl = TextEditingController(text: 'Colombo');
+    final bioCtrl = TextEditingController();
+    final photoCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Create Female Bot Account', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Display Name *')),
+              const SizedBox(height: 8),
+              TextField(controller: ageCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Age')),
+              const SizedBox(height: 8),
+              TextField(controller: districtCtrl, decoration: const InputDecoration(labelText: 'District / City')),
+              const SizedBox(height: 8),
+              TextField(controller: photoCtrl, decoration: const InputDecoration(labelText: 'Photo URL (optional)')),
+              const SizedBox(height: 8),
+              TextField(controller: bioCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Bio')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.coral),
+            onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty) {
+                _showToast('Display name is required');
+                return;
+              }
+              Navigator.pop(ctx);
+              try {
+                final res = await http.post(
+                  Uri.parse(ApiEndpoints.adminBots),
+                  headers: _headers,
+                  body: jsonEncode({
+                    'displayName': nameCtrl.text.trim(),
+                    'age': int.tryParse(ageCtrl.text.trim()) ?? 22,
+                    'homeDistrict': districtCtrl.text.trim(),
+                    'photoUrl': photoCtrl.text.trim().isEmpty ? null : photoCtrl.text.trim(),
+                    'bio': bioCtrl.text.trim(),
+                  }),
+                );
+                if (res.statusCode == 201 || res.statusCode == 200) {
+                  _showToast('Female bot created! 🤖');
+                  await Future.wait([_fetchBots(), _fetchUsers(_userSearchCtrl.text), _fetchStats()]);
+                } else {
+                  _showToast('Failed to create bot');
+                }
+              } catch (e) {
+                _showToast('Error: $e');
+              }
+            },
+            child: const Text('Create Bot', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showBotConversationsSheet(String botId, String botName) async {
+    List<dynamic> conversations = [];
+    bool loading = true;
+
+    Future<List<dynamic>> loadConvs() async {
+      final res = await http.get(Uri.parse(ApiEndpoints.adminBotConversations(botId)), headers: _headers);
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        return (data['data']?['conversations'] as List<dynamic>?) ?? [];
+      }
+      return [];
+    }
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          if (loading) {
+            loadConvs().then((list) {
+              if (context.mounted) {
+                setSheetState(() {
+                  conversations = list;
+                  loading = false;
+                });
+              }
+            });
+          }
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.75,
+            maxChildSize: 0.92,
+            builder: (_, scrollCtrl) => Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('💬 $botName — Live Chats', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      IconButton(
+                        icon: const Icon(Icons.refresh_rounded),
+                        onPressed: () async {
+                          final list = await loadConvs();
+                          if (context.mounted) setSheetState(() => conversations = list);
+                        },
+                      ),
+                    ],
+                  ),
+                  const Divider(),
+                  Expanded(
+                    child: loading
+                        ? const Center(child: CircularProgressIndicator(color: AppColors.coral))
+                        : conversations.isEmpty
+                            ? const Center(child: Text('No active chats for this bot yet.', style: TextStyle(color: AppColors.textSecondary)))
+                            : ListView.builder(
+                                controller: scrollCtrl,
+                                itemCount: conversations.length,
+                                itemBuilder: (_, i) {
+                                  final c = conversations[i];
+                                  final other = c['otherUser'] ?? {};
+                                  final msgs = (c['messages'] as List<dynamic>?) ?? [];
+                                  final replyCtrl = TextEditingController();
+
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(color: AppColors.borderLight),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'With ${other['displayName'] ?? 'User'} (${other['phone'] ?? ''})',
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        ...msgs.map((m) {
+                                          final fromBot = m['senderId'] == botId;
+                                          return Align(
+                                            alignment: fromBot ? Alignment.centerRight : Alignment.centerLeft,
+                                            child: Container(
+                                              margin: const EdgeInsets.only(bottom: 4),
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                              decoration: BoxDecoration(
+                                                color: fromBot ? AppColors.coral : Colors.white,
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                              child: Text(
+                                                (m['content'] ?? '').toString(),
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: fromBot ? Colors.white : AppColors.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        }),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: TextField(
+                                                controller: replyCtrl,
+                                                decoration: InputDecoration(
+                                                  hintText: 'Reply as $botName...',
+                                                  filled: true,
+                                                  fillColor: Colors.white,
+                                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            ElevatedButton(
+                                              style: ElevatedButton.styleFrom(backgroundColor: AppColors.coral),
+                                              onPressed: () async {
+                                                final txt = replyCtrl.text.trim();
+                                                if (txt.isEmpty) return;
+                                                await http.post(
+                                                  Uri.parse(ApiEndpoints.adminBotSendMessage(botId)),
+                                                  headers: _headers,
+                                                  body: jsonEncode({'matchId': c['matchId'], 'content': txt}),
+                                                );
+                                                replyCtrl.clear();
+                                                final list = await loadConvs();
+                                                if (context.mounted) setSheetState(() => conversations = list);
+                                                _fetchBots();
+                                              },
+                                              child: const Text('Send', style: TextStyle(color: Colors.white)),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

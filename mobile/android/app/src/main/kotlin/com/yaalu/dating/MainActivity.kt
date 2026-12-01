@@ -6,9 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.ExifInterface
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
@@ -49,6 +52,7 @@ class MainActivity: FlutterActivity() {
     private var mediaRecorder: MediaRecorder? = null
     private var mediaPlayer: MediaPlayer? = null
     private var currentAudioFile: File? = null
+    private var currentPlayingPath: String? = null
     private var recordingStartTime: Long = 0
     private var audioChannelInstance: MethodChannel? = null
     private var notificationChannelInstance: MethodChannel? = null
@@ -57,11 +61,13 @@ class MainActivity: FlutterActivity() {
 
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
-            try {
-                if (mediaPlayer?.isPlaying == true) {
-                    mediaPlayer?.pause()
-                }
-            } catch (_: Exception) {}
+            val lostPath = currentPlayingPath ?: ""
+            releaseAudioPlayer()
+            if (lostPath.isNotEmpty()) {
+                try {
+                    audioChannelInstance?.invokeMethod("onAudioCompleted", mapOf("path" to lostPath))
+                } catch (_: Exception) {}
+            }
         }
     }
 
@@ -105,7 +111,7 @@ class MainActivity: FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
             val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(attrs)
@@ -144,6 +150,7 @@ class MainActivity: FlutterActivity() {
             }
         } catch (_: Exception) {}
         mediaPlayer = null
+        currentPlayingPath = null
         abandonPlaybackAudioFocus()
     }
 
@@ -285,6 +292,9 @@ class MainActivity: FlutterActivity() {
         audioChannelInstance = audioChannel
         audioChannel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "getCacheDir" -> {
+                    result.success(cacheDir.absolutePath)
+                }
                 "hasPermission" -> {
                     val has = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     result.success(has)
@@ -307,6 +317,9 @@ class MainActivity: FlutterActivity() {
                         releaseAudioPlayer()
                         releaseAudioRecorder()
 
+                        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        am?.mode = AudioManager.MODE_NORMAL
+
                         val file = File(cacheDir, "voice_${UUID.randomUUID()}.m4a")
                         currentAudioFile = file
                         recordingStartTime = System.currentTimeMillis()
@@ -322,6 +335,7 @@ class MainActivity: FlutterActivity() {
                             setAudioSource(MediaRecorder.AudioSource.MIC)
                             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                             setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                            setAudioChannels(1)
                             setAudioEncodingBitRate(128000)
                             setAudioSamplingRate(44100)
                             setOutputFile(file.absolutePath)
@@ -378,30 +392,44 @@ class MainActivity: FlutterActivity() {
 
                     try {
                         requestPlaybackAudioFocus()
+                        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        val streamVolume = am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
+                        val maxVolume = am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: -1
+
                         val player = MediaPlayer()
                         player.setAudioAttributes(
                             AudioAttributes.Builder()
                                 .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                                 .build()
                         )
                         player.setVolume(1.0f, 1.0f)
 
                         val localFile = File(path)
-                        if (localFile.exists() && localFile.isFile) {
-                            FileInputStream(localFile).use { fis ->
-                                player.setDataSource(fis.fd)
+                        if (localFile.exists() && localFile.isFile && localFile.length() > 0) {
+                            try {
+                                FileInputStream(localFile).use { fis ->
+                                    player.setDataSource(fis.fd, 0, localFile.length())
+                                }
+                            } catch (_: Exception) {
+                                player.setDataSource(localFile.absolutePath)
                             }
                         } else {
                             player.setDataSource(path)
                         }
+
+                        currentPlayingPath = path
 
                         player.setOnPreparedListener { mp ->
                             mp.setVolume(1.0f, 1.0f)
                             mp.start()
                             if (!replied) {
                                 replied = true
-                                result.success(mapOf("durationMs" to mp.duration))
+                                result.success(mapOf(
+                                    "durationMs" to mp.duration,
+                                    "streamVolume" to streamVolume,
+                                    "maxVolume" to maxVolume
+                                ))
                             }
                         }
                         player.setOnCompletionListener {
@@ -484,21 +512,91 @@ class MainActivity: FlutterActivity() {
         }
     }
 
+    private fun copyUriToTempFile(uri: Uri, prefix: String): File {
+        val tempFile = File(cacheDir, "${prefix}_${UUID.randomUUID()}.tmp")
+        contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(tempFile).use { output ->
+                input.copyTo(output)
+            }
+        } ?: throw IllegalStateException("Unable to read selected image")
+        return tempFile
+    }
+
+    private fun normalizeAndCompressImage(sourceFile: File, prefix: String): File {
+        val outFile = File(cacheDir, "${prefix}_${UUID.randomUUID()}.jpg")
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(sourceFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return sourceFile
+            }
+
+            val maxDim = 1600
+            var sampleSize = 1
+            while ((bounds.outWidth / sampleSize) > maxDim * 2 || (bounds.outHeight / sampleSize) > maxDim * 2) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            var bitmap = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts) ?: return sourceFile
+
+            val rotationDegrees = try {
+                val exif = ExifInterface(sourceFile.absolutePath)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } catch (_: Exception) {
+                0f
+            }
+
+            val longest = maxOf(bitmap.width, bitmap.height)
+            val scale = if (longest > maxDim) maxDim.toFloat() / longest.toFloat() else 1f
+            if (rotationDegrees != 0f || scale < 1f) {
+                val matrix = Matrix().apply {
+                    if (scale < 1f) postScale(scale, scale)
+                    if (rotationDegrees != 0f) postRotate(rotationDegrees)
+                }
+                val transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                if (transformed != bitmap) {
+                    bitmap.recycle()
+                    bitmap = transformed
+                }
+            }
+
+            FileOutputStream(outFile).use { fos ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+            }
+            bitmap.recycle()
+
+            if (outFile.exists() && outFile.length() > 0) {
+                if (sourceFile.absolutePath != outFile.absolutePath) {
+                    sourceFile.delete()
+                }
+                return outFile
+            }
+        } catch (_: Exception) {
+            outFile.delete()
+        }
+        return sourceFile
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         
         if (requestCode == REQUEST_GALLERY) {
-            if (resultCode == Activity.RESULT_OK && data != null && data.data != null) {
+            val pickedUri = data?.data ?: if (data?.clipData != null && data.clipData!!.itemCount > 0) {
+                data.clipData!!.getItemAt(0).uri
+            } else {
+                null
+            }
+            if (resultCode == Activity.RESULT_OK && pickedUri != null) {
                 try {
-                    val uri = data.data!!
-                    val inputStream = contentResolver.openInputStream(uri)
-                    val cacheFile = File(cacheDir, "picked_photo_${UUID.randomUUID()}.jpg")
-                    val outputStream = FileOutputStream(cacheFile)
-                    inputStream?.copyTo(outputStream)
-                    inputStream?.close()
-                    outputStream.close()
-                    
-                    pendingPickerResult?.success(cacheFile.absolutePath)
+                    val rawFile = copyUriToTempFile(pickedUri, "picked_raw")
+                    val finalFile = normalizeAndCompressImage(rawFile, "picked_photo")
+                    pendingPickerResult?.success(finalFile.absolutePath)
                 } catch (e: Exception) {
                     pendingPickerResult?.error("COPY_ERROR", e.message, null)
                 }
@@ -511,24 +609,25 @@ class MainActivity: FlutterActivity() {
                 try {
                     val fullFile = pendingCameraFile
                     if (fullFile != null && fullFile.exists() && fullFile.length() > 0) {
-                        pendingPickerResult?.success(fullFile.absolutePath)
+                        val finalFile = normalizeAndCompressImage(fullFile, "camera_photo")
+                        pendingPickerResult?.success(finalFile.absolutePath)
                     } else {
-                        val bitmap = data?.extras?.get("data") as? Bitmap
+                        @Suppress("DEPRECATION")
+                        val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            data?.extras?.getParcelable("data", Bitmap::class.java)
+                        } else {
+                            data?.extras?.get("data") as? Bitmap
+                        }
                         if (bitmap != null) {
                             val cacheFile = File(cacheDir, "camera_photo_${UUID.randomUUID()}.jpg")
-                            val outputStream = FileOutputStream(cacheFile)
-                            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, outputStream)
-                            outputStream.close()
+                            FileOutputStream(cacheFile).use { outputStream ->
+                                bitmap.compress(Bitmap.CompressFormat.JPEG, 90, outputStream)
+                            }
                             pendingPickerResult?.success(cacheFile.absolutePath)
                         } else if (data?.data != null) {
-                            val uri = data.data!!
-                            val inputStream = contentResolver.openInputStream(uri)
-                            val cacheFile = File(cacheDir, "camera_photo_${UUID.randomUUID()}.jpg")
-                            val outputStream = FileOutputStream(cacheFile)
-                            inputStream?.copyTo(outputStream)
-                            inputStream?.close()
-                            outputStream.close()
-                            pendingPickerResult?.success(cacheFile.absolutePath)
+                            val rawFile = copyUriToTempFile(data.data!!, "camera_raw")
+                            val finalFile = normalizeAndCompressImage(rawFile, "camera_photo")
+                            pendingPickerResult?.success(finalFile.absolutePath)
                         } else {
                             pendingPickerResult?.success(null)
                         }

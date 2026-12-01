@@ -23,6 +23,7 @@ class ConversationScreen extends StatefulWidget {
 class _ConversationScreenState extends State<ConversationScreen> {
   final _messageController = TextEditingController();
   bool _isSending = false;
+  bool _isUploadingPhoto = false;
 
   // Real Audio Recording State
   bool _isRecording = false;
@@ -258,6 +259,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
       );
     } else {
       setState(() => _isLoadingAudio = false);
+      if (NativeAudioService.lastPlaybackWasMuted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Your phone media volume is muted. Turn up volume to hear voice messages.'),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
     }
   }
 
@@ -335,10 +344,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
         : await NativeImagePicker.pickFromGallery();
     if (path == null || path.isEmpty || !mounted) return;
 
+    final file = File(path);
+    if (!file.existsSync() || file.lengthSync() == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Selected photo could not be loaded. Please try another photo.'),
+          backgroundColor: AppColors.passRed,
+        ),
+      );
+      return;
+    }
+
     final captionCtrl = TextEditingController();
     bool blurForPrivacy = false;
 
-    showModalBottomSheet(
+    await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -373,7 +393,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(18),
                 child: Image.file(
-                  File(path),
+                  file,
                   height: 240,
                   width: double.infinity,
                   fit: BoxFit.cover,
@@ -429,11 +449,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ),
       ),
     );
+    Future.delayed(const Duration(milliseconds: 300), captionCtrl.dispose);
   }
 
   Future<void> _uploadAndSendPhoto(String localPath, String caption, bool isBlurred) async {
     if (_isSending) return;
-    setState(() => _isSending = true);
+    setState(() {
+      _isSending = true;
+      _isUploadingPhoto = true;
+    });
 
     try {
       final uploadRes = await ApiService.uploadMultipart(
@@ -466,7 +490,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isSending = false);
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+          _isUploadingPhoto = false;
+        });
+      }
     }
   }
 
@@ -893,6 +922,27 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       ],
                     ),
                   ),
+                ),
+              ),
+
+            if (_isUploadingPhoto)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                color: AppColors.coralLight,
+                child: const Row(
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.coral),
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Sending photo...',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.coral),
+                    ),
+                  ],
                 ),
               ),
 

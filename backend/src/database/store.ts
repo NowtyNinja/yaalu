@@ -708,12 +708,14 @@ class DataStore {
     let verifiedUsers = 0;
     let bannedUsers = 0;
     let vipUsers = 0;
+    let totalBots = 0;
 
     for (const u of this.users.values()) {
       if (u.isDeleted) continue;
       totalUsers++;
       if (u.isBanned) bannedUsers++;
       if (u.subscriptionTier !== 'free') vipUsers++;
+      if (u.isBot) totalBots++;
     }
 
     for (const p of this.profiles.values()) {
@@ -732,6 +734,7 @@ class DataStore {
       verifiedUsers,
       bannedUsers,
       vipUsers,
+      totalBots,
       totalMatches: this.matches.size,
       totalMessages: this.messages.length,
       totalReports: this.reports.length,
@@ -1163,6 +1166,7 @@ class DataStore {
     }
 
     msg.isBlurred = !msg.isBlurred;
+    this.scheduleSave();
     return msg;
   }
 
@@ -1340,6 +1344,8 @@ class DataStore {
       age?: number;
       bio?: string;
       homeDistrict?: string;
+      photos?: string[];
+      interests?: string[];
     }
   ) {
     const user = this.getUserById(botId);
@@ -1372,12 +1378,25 @@ class DataStore {
           profile.homeDistrict = profilePatch.homeDistrict.trim();
           profile.location.city = profilePatch.homeDistrict.trim();
         }
+        if (Array.isArray(profilePatch.photos) && profilePatch.photos.length > 0) {
+          profile.photos = profilePatch.photos.map((p) => String(p).trim()).filter(Boolean);
+        }
+        if (Array.isArray(profilePatch.interests) && profilePatch.interests.length > 0) {
+          profile.interests = profilePatch.interests.map((i) => String(i).trim()).filter(Boolean);
+        }
         this.profiles.set(botId, profile);
       }
     }
 
     this.scheduleSave();
     return { user, profile: this.getProfileByUserId(botId) };
+  }
+
+  public deleteBotAccount(botId: string): boolean {
+    const user = this.getUserById(botId);
+    if (!user || !user.isBot) return false;
+    this.deleteUserAccount(botId);
+    return true;
   }
 
   public applyGlobalBotSettings(configPatch: Partial<BotChatConfig>, applyToAllBots: boolean = true) {

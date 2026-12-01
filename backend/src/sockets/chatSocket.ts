@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { config } from '../config';
 import { db } from '../database/store';
 import { logger } from '../utils/logger';
+import { BotService } from '../services/botService';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -164,6 +165,7 @@ export function initializeSockets(io: SocketIOServer): void {
         content: string;
         mediaUrl?: string;
         isVoiceNote?: boolean;
+        isBlurred?: boolean;
       }) => {
         try {
           const match = db.matches.get(data.matchId);
@@ -177,7 +179,8 @@ export function initializeSockets(io: SocketIOServer): void {
             userId,
             data.content,
             data.mediaUrl,
-            data.isVoiceNote
+            data.isVoiceNote,
+            data.isBlurred
           );
 
           // Broadcast to everyone in the match room
@@ -197,8 +200,15 @@ export function initializeSockets(io: SocketIOServer): void {
             body: msgPreview,
           });
 
-          // If the counterpart is a demo user, simulate an interactive reply!
-          if (db.demoUserIds.has(receiverId)) {
+          // If the counterpart is a female bot account, schedule admin-controlled auto reply
+          const receiverUser = db.getUserById(receiverId);
+          if (receiverUser?.isBot) {
+            BotService.scheduleBotReply(data.matchId, receiverId, userId, {
+              content: data.content,
+              mediaUrl: data.mediaUrl,
+              isVoiceNote: data.isVoiceNote,
+            });
+          } else if (db.demoUserIds.has(receiverId)) {
             setTimeout(() => {
               io.to(`match:${data.matchId}`).emit('user_typing', {
                 matchId: data.matchId,

@@ -75,6 +75,12 @@ class ApiEndpoints {
   static String adminDismissReport(String reportId) => '$baseUrl/admin/reports/$reportId';
   static String get adminStaff => '$baseUrl/admin/staff';
   static String adminDeleteStaff(String staffId) => '$baseUrl/admin/staff/$staffId';
+  static String get adminBots => '$baseUrl/admin/bots';
+  static String get adminBotsSeed => '$baseUrl/admin/bots/seed';
+  static String get adminBotsGlobal => '$baseUrl/admin/bots/global';
+  static String adminBot(String botId) => '$baseUrl/admin/bots/$botId';
+  static String adminBotConversations(String botId) => '$baseUrl/admin/bots/$botId/conversations';
+  static String adminBotSendMessage(String botId) => '$baseUrl/admin/bots/$botId/send-message';
 
   // Switch to alternate host if connection error occurs
   static void switchHost() {

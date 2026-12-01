@@ -5,6 +5,7 @@ import { sendSuccess, sendError } from '../utils/response';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logger } from '../utils/logger';
 import { broadcastNewMessage, broadcastTyping, sendUserNotification } from '../sockets/chatSocket';
+import { BotService } from '../services/botService';
 
 // Send Message Schema
 export const sendMessageSchema = z.object({
@@ -12,6 +13,7 @@ export const sendMessageSchema = z.object({
   content: z.string().min(1, 'Message cannot be empty').max(1000, 'Message maximum 1000 characters'),
   mediaUrl: z.string().min(1).optional(),
   isVoiceNote: z.boolean().optional().default(false),
+  isBlurred: z.boolean().optional().default(false),
 });
 
 export class ChatController {
@@ -42,10 +44,10 @@ export class ChatController {
   // Send Message
   public static async sendMessage(req: AuthenticatedRequest, res: Response): Promise<void> {
     const senderId = req.user!.id;
-    const { matchId, content, mediaUrl, isVoiceNote } = req.body;
+    const { matchId, content, mediaUrl, isVoiceNote, isBlurred } = req.body;
 
     try {
-      const message = db.addMessage(matchId, senderId, content, mediaUrl, isVoiceNote);
+      const message = db.addMessage(matchId, senderId, content, mediaUrl, isVoiceNote, isBlurred);
       broadcastNewMessage(matchId, message, senderId);
 
       // Respond immediately to sender
@@ -71,7 +73,14 @@ export class ChatController {
           body: msgPreview,
         });
 
-        if (db.demoUserIds.has(receiverId)) {
+        const receiverUser = db.getUserById(receiverId);
+        if (receiverUser?.isBot) {
+          BotService.scheduleBotReply(matchId, receiverId, senderId, {
+            content,
+            mediaUrl,
+            isVoiceNote,
+          });
+        } else if (db.demoUserIds.has(receiverId)) {
           setTimeout(() => {
             broadcastTyping(matchId, true);
           }, 600);
@@ -119,7 +128,7 @@ export class ChatController {
     }
 
     const relativeUrl = `/uploads/audio/${req.file.filename}`;
-    const fullUrl = `http://${req.get('host')}${relativeUrl}`;
+    const fullUrl = `${req.protocol}://${req.get('host')}${relativeUrl}`;
     logger.info(`Voice note uploaded: [${req.file.filename}] (${req.file.size} bytes)`);
 
     sendSuccess(

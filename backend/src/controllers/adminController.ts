@@ -7,6 +7,8 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { logger } from '../utils/logger';
 import { smsService } from '../services/smsService';
 import { sendUserNotification } from '../sockets/chatSocket';
+import { BotService } from '../services/botService';
+import { BotChatConfig, BotReplyMode } from '../models/types';
 
 export class AdminController {
   // Admin Login (Supports Master Admin credentials or Admin Phone OTP)
@@ -378,5 +380,210 @@ export class AdminController {
     }
 
     sendSuccess(res, null, 'Staff member privileges revoked successfully');
+  }
+
+  // --- Female Bot Accounts & Admin Chat Settings Control ---
+
+  private static parseBotConfigPatch(body: any): Partial<BotChatConfig> {
+    const patch: Partial<BotChatConfig> = {};
+    if (body.enabled !== undefined) patch.enabled = Boolean(body.enabled);
+    if (body.autoMatchOnLike !== undefined) patch.autoMatchOnLike = Boolean(body.autoMatchOnLike);
+    if (body.autoGreetingEnabled !== undefined) patch.autoGreetingEnabled = Boolean(body.autoGreetingEnabled);
+    if (body.autoGreetingMessage !== undefined) patch.autoGreetingMessage = String(body.autoGreetingMessage);
+    if (body.autoReplyEnabled !== undefined) patch.autoReplyEnabled = Boolean(body.autoReplyEnabled);
+    if (body.replyDelayMs !== undefined) patch.replyDelayMs = Number(body.replyDelayMs);
+    if (body.replyMode !== undefined) {
+      const validModes: BotReplyMode[] = ['smart_singlish', 'english_friendly', 'custom_list'];
+      if (validModes.includes(body.replyMode)) {
+        patch.replyMode = body.replyMode;
+      }
+    }
+    if (body.customReplies !== undefined) {
+      patch.customReplies = Array.isArray(body.customReplies)
+        ? body.customReplies.map((r: any) => String(r).trim()).filter(Boolean)
+        : String(body.customReplies)
+            .split('\n')
+            .map((r) => r.trim())
+            .filter(Boolean);
+    }
+    if (body.personaPrompt !== undefined) {
+      patch.personaPrompt = String(body.personaPrompt).trim();
+    }
+    return patch;
+  }
+
+  // Get all bot accounts + global chat configuration
+  public static async getBots(_req: AuthenticatedRequest, res: Response): Promise<void> {
+    const bots = db.getBotsForAdmin();
+    sendSuccess(
+      res,
+      {
+        bots,
+        total: bots.length,
+        globalBotConfig: db.globalBotConfig,
+      },
+      'Bot accounts retrieved successfully'
+    );
+  }
+
+  // Ensure the 5 default female bot accounts are seeded
+  public static async seedBots(req: AuthenticatedRequest, res: Response): Promise<void> {
+    db.seedFemaleBots();
+    db.saveToDisk();
+    const bots = db.getBotsForAdmin();
+    logger.info(`Admin [${req.user!.id}] verified/seeded female bot accounts (${bots.length} total)`);
+    sendSuccess(
+      res,
+      {
+        bots,
+        total: bots.length,
+        globalBotConfig: db.globalBotConfig,
+      },
+      `${bots.length} female bot accounts active`
+    );
+  }
+
+  // Create a new female bot account
+  public static async createBot(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { displayName, age, bio, homeDistrict, photoUrl, interests } = req.body || {};
+    if (!displayName || !String(displayName).trim()) {
+      sendError(res, 'Bot display name is required', 400);
+      return;
+    }
+
+    const parsedInterests = Array.isArray(interests)
+      ? interests.map((i: any) => String(i).trim()).filter(Boolean)
+      : typeof interests === 'string'
+        ? interests.split(',').map((i: string) => i.trim()).filter(Boolean)
+        : undefined;
+
+    const created = db.createBotAccount({
+      displayName: String(displayName).trim(),
+      age: Number(age) || 22,
+      bio: String(bio || 'Sri Lankan girl looking for fun chats & coffee dates ☕✨').trim(),
+      homeDistrict: String(homeDistrict || 'Colombo').trim(),
+      photoUrl: photoUrl ? String(photoUrl).trim() : undefined,
+      interests: parsedInterests,
+    });
+
+    logger.info(`Admin [${req.user!.id}] created female bot [${created.profile.displayName}] (${created.user.id})`);
+    sendSuccess(
+      res,
+      {
+        bot: db.getBotsForAdmin().find((b) => b.id === created.user.id),
+      },
+      `Female bot account "${created.profile.displayName}" created`,
+      201
+    );
+  }
+
+  // Update global chat settings (and optionally apply to ALL bot accounts at once)
+  public static async updateGlobalBotConfig(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const body = req.body || {};
+    const configPatch = AdminController.parseBotConfigPatch(body);
+    const applyToAllBots = body.applyToAllBots !== false;
+
+    const result = db.applyGlobalBotSettings(configPatch, applyToAllBots);
+    const bots = db.getBotsForAdmin();
+
+    logger.info(
+      `Admin [${req.user!.id}] updated global bot chat settings (applyToAllBots=${applyToAllBots}, updated=${result.updatedCount})`
+    );
+
+    sendSuccess(
+      res,
+      {
+        globalBotConfig: result.globalBotConfig,
+        updatedCount: result.updatedCount,
+        bots,
+      },
+      applyToAllBots
+        ? `Chat settings applied to all ${result.updatedCount} female bot accounts!`
+        : 'Global bot defaults saved'
+    );
+  }
+
+  // Update an individual bot's chat settings & profile
+  public static async updateBot(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { botId } = req.params;
+    const body = req.body || {};
+    const configPatch = AdminController.parseBotConfigPatch(body.botConfig || body);
+
+    const profilePatch: any = {};
+    if (body.displayName !== undefined) profilePatch.displayName = String(body.displayName);
+    if (body.age !== undefined) profilePatch.age = Number(body.age);
+    if (body.bio !== undefined) profilePatch.bio = String(body.bio);
+    if (body.homeDistrict !== undefined) profilePatch.homeDistrict = String(body.homeDistrict);
+    if (body.photoUrl) profilePatch.photos = [String(body.photoUrl)];
+    if (Array.isArray(body.photos)) profilePatch.photos = body.photos;
+    if (Array.isArray(body.interests)) profilePatch.interests = body.interests;
+
+    const updated = db.updateBotSettings(
+      botId,
+      configPatch,
+      Object.keys(profilePatch).length > 0 ? profilePatch : undefined
+    );
+
+    if (!updated) {
+      sendError(res, 'Bot account not found', 404);
+      return;
+    }
+
+    logger.info(`Admin [${req.user!.id}] updated bot [${botId}] chat settings`);
+    const bot = db.getBotsForAdmin().find((b) => b.id === botId);
+    sendSuccess(res, { bot }, 'Bot chat settings updated successfully');
+  }
+
+  // Delete a bot account
+  public static async deleteBot(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { botId } = req.params;
+    const ok = db.deleteBotAccount(botId);
+    if (!ok) {
+      sendError(res, 'Bot account not found', 404);
+      return;
+    }
+    logger.info(`Admin [${req.user!.id}] deleted bot account [${botId}]`);
+    sendSuccess(res, { botId }, 'Bot account deleted');
+  }
+
+  // List active conversations for a specific bot
+  public static async getBotConversations(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { botId } = req.params;
+    const bot = db.getUserById(botId);
+    if (!bot || !bot.isBot) {
+      sendError(res, 'Bot account not found', 404);
+      return;
+    }
+    const conversations = db.getBotConversations(botId);
+    sendSuccess(res, { conversations }, 'Bot conversations retrieved');
+  }
+
+  // Send a manual message on behalf of a bot from the Admin Panel
+  public static async sendBotMessage(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { botId } = req.params;
+    const { matchId, content, mediaUrl } = req.body || {};
+
+    const bot = db.getUserById(botId);
+    if (!bot || !bot.isBot) {
+      sendError(res, 'Bot account not found', 404);
+      return;
+    }
+    if (!matchId || (!content && !mediaUrl)) {
+      sendError(res, 'matchId and message content are required', 400);
+      return;
+    }
+
+    try {
+      const msg = BotService.sendManualBotMessage(
+        String(matchId),
+        botId,
+        String(content || '[Photo]').trim(),
+        mediaUrl ? String(mediaUrl).trim() : undefined
+      );
+      logger.info(`Admin [${req.user!.id}] sent manual bot message as [${botId}] in match [${matchId}]`);
+      sendSuccess(res, { message: msg }, 'Manual bot message sent');
+    } catch (err: any) {
+      sendError(res, err?.message || 'Failed to send manual bot message', 400);
+    }
   }
 }

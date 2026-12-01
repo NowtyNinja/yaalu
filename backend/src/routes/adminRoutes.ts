@@ -41,4 +41,15 @@ router.post('/firebase-config', AdminController.updateFirebaseConfig);
 router.post('/test-sms', AdminController.testSms);
 router.get('/sms-logs', AdminController.getSmsLogs);
 
+// Female Bot Accounts & Chat Settings Control
+router.get('/bots', AdminController.getBots);
+router.post('/bots', AdminController.createBot);
+router.post('/bots/seed', AdminController.seedBots);
+router.put('/bots/global', AdminController.updateGlobalBotConfig);
+router.patch('/bots/global', AdminController.updateGlobalBotConfig);
+router.patch('/bots/:botId', AdminController.updateBot);
+router.delete('/bots/:botId', AdminController.deleteBot);
+router.get('/bots/:botId/conversations', AdminController.getBotConversations);
+router.post('/bots/:botId/send-message', AdminController.sendBotMessage);
+
 export default router;

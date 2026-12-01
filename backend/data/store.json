@@ -39,6 +39,191 @@
         "createdAt": "2026-11-25T03:04:55.650Z",
         "updatedAt": "2026-11-25T03:04:55.650Z"
       }
+    ],
+    [
+      "b0700001-0000-4000-8000-000000000001",
+      {
+        "id": "b0700001-0000-4000-8000-000000000001",
+        "phone": "+94700000001",
+        "role": "user",
+        "isBanned": false,
+        "isDeleted": false,
+        "isBot": true,
+        "botConfig": {
+          "enabled": true,
+          "autoMatchOnLike": true,
+          "autoGreetingEnabled": true,
+          "autoGreetingMessage": "Hey {name}! 😊 So happy we matched on Yaalu! Kohomada oyaata?",
+          "autoReplyEnabled": true,
+          "replyDelayMs": 1800,
+          "replyMode": "smart_singlish",
+          "customReplies": [
+            "Haha that sounds awesome! 😊 Tell me more about your day!",
+            "Totally agree with you! ✨ Weekend eke monawada karanne?",
+            "Anee harima sweet! 💕 Coffee ekakata meet wemu da lagadi?",
+            "Love that vibe! 😍 What kind of music or movies do you like?",
+            "Colombo paththe innawa nam kiyanna ko! ☕✨"
+          ],
+          "personaPrompt": "Warm, playful Sri Lankan girl looking for fun chats and coffee dates."
+        },
+        "subscriptionTier": "vip_monthly",
+        "subscriptionExpiresAt": null,
+        "dailySwipeCount": 0,
+        "lastSwipeReset": "2026-12-01T10:11:18.217Z",
+        "superLikesRemaining": 99,
+        "freeTrialUsed": false,
+        "blockedUserIds": [],
+        "createdAt": "2026-12-01T10:11:18.217Z",
+        "updatedAt": "2026-12-01T10:11:21.565Z"
+      }
+    ],
+    [
+      "b0700002-0000-4000-8000-000000000002",
+      {
+        "id": "b0700002-0000-4000-8000-000000000002",
+        "phone": "+94700000002",
+        "role": "user",
+        "isBanned": false,
+        "isDeleted": false,
+        "isBot": true,
+        "botConfig": {
+          "enabled": true,
+          "autoMatchOnLike": true,
+          "autoGreetingEnabled": true,
+          "autoGreetingMessage": "Hey {name}! 😊 So happy we matched on Yaalu! Kohomada oyaata?",
+          "autoReplyEnabled": true,
+          "replyDelayMs": 1800,
+          "replyMode": "smart_singlish",
+          "customReplies": [
+            "Haha that sounds awesome! 😊 Tell me more about your day!",
+            "Totally agree with you! ✨ Weekend eke monawada karanne?",
+            "Anee harima sweet! 💕 Coffee ekakata meet wemu da lagadi?",
+            "Love that vibe! 😍 What kind of music or movies do you like?",
+            "Colombo paththe innawa nam kiyanna ko! ☕✨"
+          ],
+          "personaPrompt": "Warm, playful Sri Lankan girl looking for fun chats and coffee dates."
+        },
+        "subscriptionTier": "vip_monthly",
+        "subscriptionExpiresAt": null,
+        "dailySwipeCount": 0,
+        "lastSwipeReset": "2026-12-01T10:11:18.217Z",
+        "superLikesRemaining": 99,
+        "freeTrialUsed": false,
+        "blockedUserIds": [],
+        "createdAt": "2026-12-01T10:11:18.217Z",
+        "updatedAt": "2026-12-01T10:11:21.565Z"
+      }
+    ],
+    [
+      "b0700003-0000-4000-8000-000000000003",
+      {
+        "id": "b0700003-0000-4000-8000-000000000003",
+        "phone": "+94700000003",
+        "role": "user",
+        "isBanned": false,
+        "isDeleted": false,
+        "isBot": true,
+        "botConfig": {
+          "enabled": true,
+          "autoMatchOnLike": true,
+          "autoGreetingEnabled": true,
+          "autoGreetingMessage": "Hey {name}! 😊 So happy we matched on Yaalu! Kohomada oyaata?",
+          "autoReplyEnabled": true,
+          "replyDelayMs": 1800,
+          "replyMode": "smart_singlish",
+          "customReplies": [
+            "Haha that sounds awesome! 😊 Tell me more about your day!",
+            "Totally agree with you! ✨ Weekend eke monawada karanne?",
+            "Anee harima sweet! 💕 Coffee ekakata meet wemu da lagadi?",
+            "Love that vibe! 😍 What kind of music or movies do you like?",
+            "Colombo paththe innawa nam kiyanna ko! ☕✨"
+          ],
+          "personaPrompt": "Warm, playful Sri Lankan girl looking for fun chats and coffee dates."
+        },
+        "subscriptionTier": "vip_monthly",
+        "subscriptionExpiresAt": null,
+        "dailySwipeCount": 0,
+        "lastSwipeReset": "2026-12-01T10:11:18.217Z",
+        "superLikesRemaining": 99,
+        "freeTrialUsed": false,
+        "blockedUserIds": [],
+        "createdAt": "2026-12-01T10:11:18.217Z",
+        "updatedAt": "2026-12-01T10:11:21.565Z"
+      }
+    ],
+    [
+      "b0700004-0000-4000-8000-000000000004",
+      {
+        "id": "b0700004-0000-4000-8000-000000000004",
+        "phone": "+94700000004",
+        "role": "user",
+        "isBanned": false,
+        "isDeleted": false,
+        "isBot": true,
+        "botConfig": {
+          "enabled": true,
+          "autoMatchOnLike": true,
+          "autoGreetingEnabled": true,
+          "autoGreetingMessage": "Hey {name}! 😊 So happy we matched on Yaalu! Kohomada oyaata?",
+          "autoReplyEnabled": true,
+          "replyDelayMs": 1800,
+          "replyMode": "smart_singlish",
+          "customReplies": [
+            "Haha that sounds awesome! 😊 Tell me more about your day!",
+            "Totally agree with you! ✨ Weekend eke monawada karanne?",
+            "Anee harima sweet! 💕 Coffee ekakata meet wemu da lagadi?",
+            "Love that vibe! 😍 What kind of music or movies do you like?",
+            "Colombo paththe innawa nam kiyanna ko! ☕✨"
+          ],
+          "personaPrompt": "Warm, playful Sri Lankan girl looking for fun chats and coffee dates."
+        },
+        "subscriptionTier": "vip_monthly",
+        "subscriptionExpiresAt": null,
+        "dailySwipeCount": 0,
+        "lastSwipeReset": "2026-12-01T10:11:18.217Z",
+        "superLikesRemaining": 99,
+        "freeTrialUsed": false,
+        "blockedUserIds": [],
+        "createdAt": "2026-12-01T10:11:18.217Z",
+        "updatedAt": "2026-12-01T10:11:21.565Z"
+      }
+    ],
+    [
+      "b0700005-0000-4000-8000-000000000005",
+      {
+        "id": "b0700005-0000-4000-8000-000000000005",
+        "phone": "+94700000005",
+        "role": "user",
+        "isBanned": false,
+        "isDeleted": false,
+        "isBot": true,
+        "botConfig": {
+          "enabled": true,
+          "autoMatchOnLike": true,
+          "autoGreetingEnabled": true,
+          "autoGreetingMessage": "Hey {name}! 😊 So happy we matched on Yaalu! Kohomada oyaata?",
+          "autoReplyEnabled": true,
+          "replyDelayMs": 1800,
+          "replyMode": "smart_singlish",
+          "customReplies": [
+            "Haha that sounds awesome! 😊 Tell me more about your day!",
+            "Totally agree with you! ✨ Weekend eke monawada karanne?",
+            "Anee harima sweet! 💕 Coffee ekakata meet wemu da lagadi?",
+            "Love that vibe! 😍 What kind of music or movies do you like?",
+            "Colombo paththe innawa nam kiyanna ko! ☕✨"
+          ],
+          "personaPrompt": "Warm, playful Sri Lankan girl looking for fun chats and coffee dates."
+        },
+        "subscriptionTier": "vip_monthly",
+        "subscriptionExpiresAt": null,
+        "dailySwipeCount": 0,
+        "lastSwipeReset": "2026-12-01T10:11:18.217Z",
+        "superLikesRemaining": 99,
+        "freeTrialUsed": false,
+        "blockedUserIds": [],
+        "createdAt": "2026-12-01T10:11:18.217Z",
+        "updatedAt": "2026-12-01T10:11:21.565Z"
+      }
     ]
   ],
   "profiles": [
@@ -109,6 +294,206 @@
         "lastActive": "2026-11-25T03:04:55.650Z",
         "createdAt": "2026-11-25T03:04:55.650Z"
       }
+    ],
+    [
+      "b0700001-0000-4000-8000-000000000001",
+      {
+        "id": "1b86e28a-c250-4a2c-bbc2-b1d4cf207067",
+        "userId": "b0700001-0000-4000-8000-000000000001",
+        "displayName": "Kavindi Perera",
+        "age": 22,
+        "birthDate": "2004-03-14",
+        "gender": "female",
+        "interestedIn": [
+          "male",
+          "female"
+        ],
+        "bio": "Colombo girl who loves sunset walks at Galle Face, iced coffee & good music ☕✨",
+        "photos": [
+          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80",
+          "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80"
+        ],
+        "interests": [
+          "Foodie & Cafes",
+          "Beach Trips",
+          "Acoustic Music",
+          "Ceylon Tea"
+        ],
+        "datingIntention": "dating",
+        "homeDistrict": "Colombo",
+        "location": {
+          "latitude": 6.9147,
+          "longitude": 79.863,
+          "city": "Colombo",
+          "country": "Sri Lanka",
+          "isPassportActive": false
+        },
+        "isStealthMode": false,
+        "verificationStatus": "verified",
+        "boostedUntil": null,
+        "lastActive": "2026-12-01T10:11:18.217Z",
+        "createdAt": "2026-12-01T10:11:18.217Z"
+      }
+    ],
+    [
+      "b0700002-0000-4000-8000-000000000002",
+      {
+        "id": "f643b45e-1a4c-4746-b664-eead6423d35f",
+        "userId": "b0700002-0000-4000-8000-000000000002",
+        "displayName": "Sethumi Silva",
+        "age": 23,
+        "birthDate": "2003-07-21",
+        "gender": "female",
+        "interestedIn": [
+          "male",
+          "female"
+        ],
+        "bio": "Law student • Sunset chaser • Always down for kottu and late night drives 🌊🎶",
+        "photos": [
+          "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80",
+          "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=800&q=80"
+        ],
+        "interests": [
+          "Kottu Lover",
+          "Beach Trips",
+          "Road Trips",
+          "Photography"
+        ],
+        "datingIntention": "casual",
+        "homeDistrict": "Mount Lavinia",
+        "location": {
+          "latitude": 6.8301,
+          "longitude": 79.8636,
+          "city": "Mount Lavinia",
+          "country": "Sri Lanka",
+          "isPassportActive": false
+        },
+        "isStealthMode": false,
+        "verificationStatus": "verified",
+        "boostedUntil": null,
+        "lastActive": "2026-12-01T10:11:18.217Z",
+        "createdAt": "2026-12-01T10:11:18.217Z"
+      }
+    ],
+    [
+      "b0700003-0000-4000-8000-000000000003",
+      {
+        "id": "f93098d7-0ddf-452e-8c61-ac7b07e9ae82",
+        "userId": "b0700003-0000-4000-8000-000000000003",
+        "displayName": "Nethmi Jayawardena",
+        "age": 21,
+        "birthDate": "2005-01-19",
+        "gender": "female",
+        "interestedIn": [
+          "male",
+          "female"
+        ],
+        "bio": "Creative soul & weekend traveller 📸 Looking for genuine vibes and fun conversations 💕",
+        "photos": [
+          "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80",
+          "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=800&q=80"
+        ],
+        "interests": [
+          "Photography",
+          "Travel",
+          "Fashion",
+          "Surfing"
+        ],
+        "datingIntention": "coffee",
+        "homeDistrict": "Negombo",
+        "location": {
+          "latitude": 7.2008,
+          "longitude": 79.8737,
+          "city": "Negombo",
+          "country": "Sri Lanka",
+          "isPassportActive": false
+        },
+        "isStealthMode": false,
+        "verificationStatus": "verified",
+        "boostedUntil": null,
+        "lastActive": "2026-12-01T10:11:18.217Z",
+        "createdAt": "2026-12-01T10:11:18.217Z"
+      }
+    ],
+    [
+      "b0700004-0000-4000-8000-000000000004",
+      {
+        "id": "91b51b2d-e582-419c-9c31-da4a25690e81",
+        "userId": "b0700004-0000-4000-8000-000000000004",
+        "displayName": "Dinithi Fernando",
+        "age": 24,
+        "birthDate": "2002-09-08",
+        "gender": "female",
+        "interestedIn": [
+          "male",
+          "female"
+        ],
+        "bio": "UI designer, Ceylon tea addict & dog mom 🐶 Let us match if you have good humor!",
+        "photos": [
+          "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=800&q=80",
+          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80"
+        ],
+        "interests": [
+          "Art & Design",
+          "Fitness & Gym",
+          "Ceylon Tea",
+          "Dog Lover"
+        ],
+        "datingIntention": "serious",
+        "homeDistrict": "Nugegoda",
+        "location": {
+          "latitude": 6.8649,
+          "longitude": 79.8997,
+          "city": "Nugegoda",
+          "country": "Sri Lanka",
+          "isPassportActive": false
+        },
+        "isStealthMode": false,
+        "verificationStatus": "verified",
+        "boostedUntil": null,
+        "lastActive": "2026-12-01T10:11:18.217Z",
+        "createdAt": "2026-12-01T10:11:18.217Z"
+      }
+    ],
+    [
+      "b0700005-0000-4000-8000-000000000005",
+      {
+        "id": "0b4a4cfc-e36d-41d8-8bef-b2f4fca23dfd",
+        "userId": "b0700005-0000-4000-8000-000000000005",
+        "displayName": "Amaya Wickramasinghe",
+        "age": 22,
+        "birthDate": "2004-11-02",
+        "gender": "female",
+        "interestedIn": [
+          "male",
+          "female"
+        ],
+        "bio": "Art lover, music & spontaneous weekend road trips 🌿✨ Let us vibe and grab coffee!",
+        "photos": [
+          "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80",
+          "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80"
+        ],
+        "interests": [
+          "Hiking & Knuckles",
+          "Art & Design",
+          "Acoustic Music",
+          "Cat Lover"
+        ],
+        "datingIntention": "friendship",
+        "homeDistrict": "Gampaha",
+        "location": {
+          "latitude": 7.084,
+          "longitude": 79.9939,
+          "city": "Gampaha",
+          "country": "Sri Lanka",
+          "isPassportActive": false
+        },
+        "isStealthMode": false,
+        "verificationStatus": "verified",
+        "boostedUntil": null,
+        "lastActive": "2026-12-01T10:11:18.217Z",
+        "createdAt": "2026-12-01T10:11:18.217Z"
+      }
     ]
   ],
   "matches": [],
@@ -146,6 +531,89 @@
       }
     ]
   ],
-  "pendingNotifications": [],
-  "savedAt": "2026-11-25T03:04:56.643Z"
+  "pendingNotifications": [
+    [
+      "b0700001-0000-4000-8000-000000000001",
+      [
+        {
+          "id": "7a9aedb6-660e-4b0c-9d40-5e3bfdd9e296",
+          "userId": "b0700001-0000-4000-8000-000000000001",
+          "type": "NEW_MATCH",
+          "title": "It's a Match! 🎉",
+          "body": "Kasun Test matched with you on Yaalu! Start chatting now 💕",
+          "preview": "Kasun Test matched with you on Yaalu! Start chatting now 💕",
+          "matchId": "76ba37c7-b557-4702-8c02-eba274631005",
+          "senderName": "Kasun Test",
+          "createdAt": "2026-12-01T10:11:19.446Z"
+        },
+        {
+          "id": "c40d69ac-a47f-4bd7-9791-418046536fce",
+          "userId": "b0700001-0000-4000-8000-000000000001",
+          "type": "NEW_MESSAGE",
+          "title": "Kasun Test 💕",
+          "body": "Hi there!",
+          "preview": "Hi there!",
+          "matchId": "76ba37c7-b557-4702-8c02-eba274631005",
+          "senderName": "Kasun Test",
+          "createdAt": "2026-12-01T10:11:20.567Z"
+        }
+      ]
+    ],
+    [
+      "609bbd4d-d40c-4b8f-b37a-32728595a64e",
+      [
+        {
+          "id": "52b1167f-0009-4ed6-bb88-76dea3ced597",
+          "userId": "609bbd4d-d40c-4b8f-b37a-32728595a64e",
+          "type": "NEW_MESSAGE",
+          "title": "Kavindi Perera 💕",
+          "body": "Hey Kasun! 😊 So happy we matched on Yaalu! Kohomada oyaata?",
+          "preview": "Hey Kasun! 😊 So happy we matched on Yaalu! Kohomada oyaata?",
+          "matchId": "76ba37c7-b557-4702-8c02-eba274631005",
+          "senderName": "Kavindi Perera",
+          "createdAt": "2026-12-01T10:11:20.258Z"
+        },
+        {
+          "id": "0c48ae02-3513-45af-bc98-1d0f2c844f39",
+          "userId": "609bbd4d-d40c-4b8f-b37a-32728595a64e",
+          "type": "NEW_MESSAGE",
+          "title": "Kavindi Perera 💕",
+          "body": "Custom reply from admin test!",
+          "preview": "Custom reply from admin test!",
+          "matchId": "76ba37c7-b557-4702-8c02-eba274631005",
+          "senderName": "Kavindi Perera",
+          "createdAt": "2026-12-01T10:11:21.168Z"
+        },
+        {
+          "id": "361e6eaa-f623-4fb3-b36c-f88dcce6c38f",
+          "userId": "609bbd4d-d40c-4b8f-b37a-32728595a64e",
+          "type": "NEW_MESSAGE",
+          "title": "Kavindi Perera 💕",
+          "body": "Manual admin message!",
+          "preview": "Manual admin message!",
+          "matchId": "76ba37c7-b557-4702-8c02-eba274631005",
+          "senderName": "Kavindi Perera",
+          "createdAt": "2026-12-01T10:11:21.528Z"
+        }
+      ]
+    ]
+  ],
+  "globalBotConfig": {
+    "enabled": true,
+    "autoMatchOnLike": true,
+    "autoGreetingEnabled": true,
+    "autoGreetingMessage": "Hey {name}! 😊 So happy we matched on Yaalu! Kohomada oyaata?",
+    "autoReplyEnabled": true,
+    "replyDelayMs": 1800,
+    "replyMode": "smart_singlish",
+    "customReplies": [
+      "Haha that sounds awesome! 😊 Tell me more about your day!",
+      "Totally agree with you! ✨ Weekend eke monawada karanne?",
+      "Anee harima sweet! 💕 Coffee ekakata meet wemu da lagadi?",
+      "Love that vibe! 😍 What kind of music or movies do you like?",
+      "Colombo paththe innawa nam kiyanna ko! ☕✨"
+    ],
+    "personaPrompt": "Warm, playful Sri Lankan girl looking for fun chats and coffee dates."
+  },
+  "savedAt": "2026-12-01T10:11:21.567Z"
 }
