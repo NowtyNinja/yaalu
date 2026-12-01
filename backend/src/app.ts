@@ -77,18 +77,18 @@ export function createApp(): Application {
     const is32Bit = req.query.arch === '32';
     const candidatePaths = is32Bit
       ? [
-          path.resolve(__dirname, '../releases/Yaalu-v1.0.16-32bit.apk'),
-          path.resolve(__dirname, '../../Yaalu-v1.0.16-32bit.apk'),
+          path.resolve(__dirname, '../releases/Yaalu-v1.0.17-32bit.apk'),
+          path.resolve(__dirname, '../../Yaalu-v1.0.17-32bit.apk'),
           path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk'),
-          path.resolve(__dirname, '../releases/Yaalu-v1.0.16.apk'),
-          path.resolve(__dirname, '../../Yaalu-v1.0.16.apk'),
+          path.resolve(__dirname, '../releases/Yaalu-v1.0.17.apk'),
+          path.resolve(__dirname, '../../Yaalu-v1.0.17.apk'),
           path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-release.apk'),
         ]
       : [
-          path.resolve(__dirname, '../releases/Yaalu-v1.0.16.apk'),
-          path.resolve(__dirname, '../../Yaalu-v1.0.16.apk'),
+          path.resolve(__dirname, '../releases/Yaalu-v1.0.17.apk'),
+          path.resolve(__dirname, '../../Yaalu-v1.0.17.apk'),
           path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk'),
-          path.resolve(__dirname, '../../Yaalu-v1.0.16-Universal.apk'),
+          path.resolve(__dirname, '../../Yaalu-v1.0.17-Universal.apk'),
           path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-release.apk'),
           path.resolve(__dirname, '../../mobile/build/app/outputs/flutter-apk/app-debug.apk'),
         ];
@@ -115,7 +115,7 @@ export function createApp(): Application {
       return;
     }
 
-    const downloadName = is32Bit ? 'yaalu-dating-v1.0.16-32bit.apk' : 'yaalu-dating-v1.0.16.apk';
+    const downloadName = is32Bit ? 'yaalu-dating-v1.0.17-32bit.apk' : 'yaalu-dating-v1.0.17.apk';
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
     res.download(apkPath, downloadName, (err) => {
       if (err && !res.headersSent) {
@@ -156,7 +156,7 @@ export function createApp(): Application {
     <img src="/icon.png" alt="Yaalu Logo" style="width: 84px; height: 84px; border-radius: 22px; margin-bottom: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
     <div class="logo">Yaalu</div>
     <div class="tagline">MEET • VIBE • CONNECT</div>
-    <div class="badge">🚀 Version 1.0.16 (Female Bots + Admin Chat Control)</div>
+    <div class="badge">🚀 Version 1.0.17 (Match Dialog &amp; Discovery Fix)</div>
     
     <div class="features">
       <div class="feature-item"><span>🔔</span> <strong>Realtime Push Notifications</strong> (Matches & Chat)</div>
@@ -168,10 +168,10 @@ export function createApp(): Application {
       <div class="feature-item"><span>📸</span> <strong>Instant Photo Uploads</strong> (Gallery & Camera)</div>
     </div>
 
-    <a href="/download-apk?v=1.0.16&t=${Date.now()}" class="btn">
-      ⬇️ Download Yaalu v1.0.16 APK (64-bit)
+    <a href="/download-apk?v=1.0.17&t=${Date.now()}" class="btn">
+      ⬇️ Download Yaalu v1.0.17 APK (64-bit)
     </a>
-    <a href="/download-apk?arch=32&v=1.0.16&t=${Date.now()}" class="btn" style="background: rgba(255,255,255,0.08); box-shadow: none; font-size: 14px; padding: 14px; margin-top: -8px;">
+    <a href="/download-apk?arch=32&v=1.0.17&t=${Date.now()}" class="btn" style="background: rgba(255,255,255,0.08); box-shadow: none; font-size: 14px; padding: 14px; margin-top: -8px;">
       📱 Download 32-bit APK (Older Android Phones)
     </a>
 

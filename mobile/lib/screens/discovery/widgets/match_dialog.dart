@@ -19,13 +19,14 @@ class MatchDialog extends StatelessWidget {
   });
 
   void _openChat(BuildContext context) {
+    final navigator = Navigator.of(context);
     onDismiss();
     if (match != null) {
-      Navigator.of(context).push(
+      navigator.push(
         MaterialPageRoute(builder: (_) => ConversationScreen(match: match!)),
       );
     } else {
-      Navigator.of(context).push(
+      navigator.push(
         MaterialPageRoute(builder: (_) => const ChatListScreen()),
       );
     }

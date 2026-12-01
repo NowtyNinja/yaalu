@@ -20,6 +20,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   int _minAge = 18;
   int _maxAge = 45;
   Offset _dragOffset = Offset.zero;
+  bool _isMatchDialogOpen = false;
 
   void _triggerSwipe(String targetUserId, String action) {
     setState(() {
@@ -329,18 +330,35 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     final discovery = context.watch<DiscoveryProvider>();
     final auth = context.watch<AuthProvider>();
 
-    // Listen for mutual matches
-    if (discovery.hasNewMatch && discovery.latestMatchedProfile != null) {
+    // Listen for mutual matches (only when Discovery tab is active / visible and dialog not already open)
+    if (discovery.hasNewMatch && discovery.latestMatchedProfile != null && !_isMatchDialogOpen) {
+      final matchedProfile = discovery.latestMatchedProfile!;
+      final match = discovery.latestMatch;
+      _isMatchDialogOpen = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          _isMatchDialogOpen = false;
+          return;
+        }
         showDialog(
           context: context,
-          barrierDismissible: false,
-          builder: (_) => MatchDialog(
-            matchedProfile: discovery.latestMatchedProfile!,
-            match: discovery.latestMatch,
-            onDismiss: () => discovery.dismissMatchDialog(),
+          barrierDismissible: true,
+          builder: (dialogCtx) => MatchDialog(
+            matchedProfile: matchedProfile,
+            match: match,
+            onDismiss: () {
+              discovery.dismissMatchDialog();
+              if (Navigator.of(dialogCtx).canPop()) {
+                Navigator.of(dialogCtx).pop();
+              }
+            },
           ),
-        );
+        ).then((_) {
+          _isMatchDialogOpen = false;
+          if (mounted && discovery.hasNewMatch) {
+            discovery.dismissMatchDialog();
+          }
+        });
       });
     }
 

@@ -108,13 +108,18 @@ class _SearchScreenState extends State<SearchScreen> {
     await discovery.swipe(profile.userId, 'right');
 
     if (discovery.hasNewMatch && discovery.latestMatchedProfile != null && mounted) {
+      final matchedProfile = discovery.latestMatchedProfile!;
+      final match = discovery.latestMatch;
+      discovery.dismissMatchDialog();
       showDialog(
         context: context,
         builder: (ctx) => MatchDialog(
-          matchedProfile: discovery.latestMatchedProfile!,
+          matchedProfile: matchedProfile,
+          match: match,
           onDismiss: () {
-            discovery.dismissMatchDialog();
-            Navigator.of(ctx).pop();
+            if (Navigator.of(ctx).canPop()) {
+              Navigator.of(ctx).pop();
+            }
           },
         ),
       );
