@@ -316,130 +316,106 @@
       font-weight: 600;
     }
 
-    /* Phone Preview Card */
+    /* Hero Visual Showcase */
     .phone-stage {
       display: flex;
       justify-content: center;
     }
 
-    .phone-frame {
-      width: 310px;
-      background: linear-gradient(180deg, #171A26 0%, #0D0F16 100%);
-      border: 2px solid rgba(255, 255, 255, 0.12);
-      border-radius: 40px;
-      padding: 14px;
-      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65), 0 0 60px rgba(255, 26, 83, 0.14);
+    .hero-visual-card {
       position: relative;
+      width: 100%;
+      max-width: 390px;
+      aspect-ratio: 3 / 4;
+      border-radius: 30px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 32px 80px rgba(0, 0, 0, 0.7),
+        0 0 65px rgba(255, 26, 83, 0.22);
+      background: #11131C;
     }
 
-    .phone-notch {
-      width: 96px;
-      height: 22px;
-      background: #08090E;
-      border-radius: 999px;
-      margin: 0 auto 12px;
+    .hero-visual-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center top;
+      display: block;
     }
 
-    .phone-screen {
-      background: #0B0D14;
-      border-radius: 28px;
-      padding: 18px 16px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+    .hero-visual-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(8, 9, 14, 0.12) 0%,
+        transparent 45%,
+        rgba(8, 9, 14, 0.88) 100%
+      );
+      pointer-events: none;
     }
 
-    .mock-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 16px;
-    }
-
-    .mock-brand {
-      font-size: 20px;
-      font-weight: 900;
-      font-style: italic;
-      background: linear-gradient(135deg, #FFFFFF 30%, #FF1A53);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-    .mock-chip {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(255, 26, 83, 0.16);
-      color: #FF809F;
-    }
-
-    .mock-profile {
-      background: linear-gradient(160deg, rgba(255, 26, 83, 0.24) 0%, rgba(30, 41, 59, 0.7) 55%, #11131C 100%);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 22px;
-      padding: 20px 16px;
-      margin-bottom: 14px;
-      min-height: 210px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-
-    .mock-avatar {
-      width: 68px;
-      height: 68px;
-      border-radius: 20px;
-      background: var(--primary-gradient);
-      display: grid;
-      place-items: center;
-      font-size: 30px;
-      box-shadow: 0 12px 26px rgba(255, 26, 83, 0.35);
-    }
-
-    .mock-verified {
+    .floating-match-pill {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 2;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 11px;
-      font-weight: 700;
-      color: #93C5FD;
-      background: rgba(59, 130, 246, 0.16);
-      padding: 4px 10px;
+      gap: 8px;
+      padding: 8px 14px;
       border-radius: 999px;
-      width: fit-content;
-      margin-bottom: 8px;
-    }
-
-    .mock-name {
-      font-size: 20px;
-      font-weight: 800;
-    }
-
-    .mock-loc {
+      background: rgba(11, 13, 20, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 26, 83, 0.4);
       font-size: 12.5px;
-      color: var(--text-muted);
+      font-weight: 700;
+      color: #FFFFFF;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
     }
 
-    .mock-actions {
+    .hero-visual-caption {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      z-index: 2;
+      background: rgba(15, 17, 26, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 12px 14px;
       display: flex;
-      justify-content: center;
-      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
     }
 
-    .mock-btn {
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
+    .caption-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+
+    .caption-sub {
+      font-size: 12px;
+      color: #CBD5E1;
+    }
+
+    .caption-heart {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      border-radius: 12px;
+      background: var(--primary-gradient);
       display: grid;
       place-items: center;
-      font-size: 20px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.04);
-    }
-
-    .mock-btn.like {
-      background: var(--primary-gradient);
-      border: none;
-      box-shadow: 0 8px 20px rgba(255, 26, 83, 0.4);
+      font-size: 17px;
+      box-shadow: 0 8px 20px rgba(255, 26, 83, 0.42);
     }
 
     /* Sections */
@@ -609,11 +585,8 @@
         text-align: left;
         padding-bottom: 40px;
       }
-      .phone-stage {
-        order: -1;
-      }
-      .phone-frame {
-        width: 280px;
+      .hero-visual-card {
+        max-width: 340px;
       }
       .grid-3, .steps-grid {
         grid-template-columns: 1fr;
@@ -690,26 +663,15 @@
       </div>
 
       <div class="phone-stage">
-        <div class="phone-frame" aria-hidden="true">
-          <div class="phone-notch"></div>
-          <div class="phone-screen">
-            <div class="mock-header">
-              <span class="mock-brand">Yaalu</span>
-              <span class="mock-chip">Colombo • Nearby</span>
+        <div class="hero-visual-card">
+          <img src="/hero-promo.jpg" alt="Smiling woman chatting on the Yaalu app">
+          <div class="floating-match-pill">💬 It's a Match • Colombo</div>
+          <div class="hero-visual-caption">
+            <div>
+              <div class="caption-title">Swipe, Chat &amp; Meet Nearby</div>
+              <div class="caption-sub">Verified profiles • Instant voice notes</div>
             </div>
-            <div class="mock-profile">
-              <div class="mock-avatar">💖</div>
-              <div>
-                <div class="mock-verified">✓ Verified Profile</div>
-                <div class="mock-name">Nethmi, 23</div>
-                <div class="mock-loc">Coffee lover • Colombo 07 • 2 km away</div>
-              </div>
-            </div>
-            <div class="mock-actions">
-              <div class="mock-btn">✕</div>
-              <div class="mock-btn">⭐</div>
-              <div class="mock-btn like">❤️</div>
-            </div>
+            <div class="caption-heart">❤️</div>
           </div>
         </div>
       </div>
