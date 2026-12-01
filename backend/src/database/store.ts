@@ -475,6 +475,25 @@ class DataStore {
     return updatedProfile;
   }
 
+  // Helper: identify admin, staff, and reviewer accounts that must remain hidden from normal users
+  private isHiddenAdminOrStaff(targetUser: User): boolean {
+    if (
+      targetUser.phone === '+94770000000' ||
+      targetUser.phone === '+94711111111' ||
+      targetUser.phone === '+94786799544' ||
+      targetUser.id === 'yaalu-official-support' ||
+      targetUser.role !== 'user'
+    ) {
+      return true;
+    }
+    for (const staff of this.staffMembers.values()) {
+      if (staff.isActive && staff.phone === targetUser.phone) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // --- Discovery Engine & Swipe Stack ---
   public getDiscoveryProfiles(
     userId: string,
@@ -513,14 +532,8 @@ class DataStore {
       if (!targetUser || targetUser.isBanned || targetUser.isDeleted) continue;
       if (targetUser.isBot && targetUser.botConfig && !targetUser.botConfig.enabled) continue;
 
-      // Hide System Staff / Reviewer Accounts, BUT allow Admin's personal phone (+94786799544) to be shown!
-      const isStaffOrReviewer =
-        targetUser.phone === '+94770000000' ||
-        targetUser.phone === '+94711111111' ||
-        targetUser.id === 'yaalu-official-support' ||
-        (targetUser.role !== 'user' && targetUser.phone !== '+94786799544');
-
-      if (isStaffOrReviewer && currentUser.role !== 'admin') {
+      // Hide all Admin, Staff & Reviewer accounts from normal users
+      if (this.isHiddenAdminOrStaff(targetUser) && currentUser.role !== 'admin') {
         continue;
       }
 
@@ -608,14 +621,8 @@ class DataStore {
       if (!targetUser || targetUser.isBanned || targetUser.isDeleted) continue;
       if (targetUser.isBot && targetUser.botConfig && !targetUser.botConfig.enabled) continue;
 
-      // Hide System Staff / Reviewer Accounts, BUT allow Admin's personal phone (+94786799544) to be shown!
-      const isStaffOrReviewer =
-        targetUser.phone === '+94770000000' ||
-        targetUser.phone === '+94711111111' ||
-        targetUser.id === 'yaalu-official-support' ||
-        (targetUser.role !== 'user' && targetUser.phone !== '+94786799544');
-
-      if (isStaffOrReviewer && currentUser.role !== 'admin') {
+      // Hide all Admin, Staff & Reviewer accounts from normal users
+      if (this.isHiddenAdminOrStaff(targetUser) && currentUser.role !== 'admin') {
         continue;
       }
 
@@ -833,6 +840,9 @@ class DataStore {
     if (!user) throw new Error('User not found');
 
     const targetUser = this.getUserById(toUserId);
+    if (!targetUser || (user.role !== 'admin' && this.isHiddenAdminOrStaff(targetUser))) {
+      throw new Error('User not found');
+    }
 
     // Core app is 100% free with unlimited swipes for early user acquisition!
     this.checkAndResetDailySwipes(user);
@@ -1046,6 +1056,9 @@ class DataStore {
 
     const profiles: UserProfile[] = [];
     for (const id of likerUserIds) {
+      const likerUser = this.getUserById(id);
+      if (!likerUser || likerUser.isBanned || likerUser.isDeleted) continue;
+      if (user && user.role !== 'admin' && this.isHiddenAdminOrStaff(likerUser)) continue;
       const p = this.getProfileByUserId(id);
       if (p) profiles.push(p);
     }
@@ -1054,12 +1067,18 @@ class DataStore {
 
   // --- Matches & Messaging ---
   public getUserMatches(userId: string): Array<{ match: Match; otherUserProfile: UserProfile }> {
+    const requestingUser = this.getUserById(userId);
     const results: Array<{ match: Match; otherUserProfile: UserProfile }> = [];
 
     for (const match of this.matches.values()) {
       if (!match.isActive) continue;
       if (match.user1Id === userId || match.user2Id === userId) {
         const otherUserId = match.user1Id === userId ? match.user2Id : match.user1Id;
+        const otherUser = this.getUserById(otherUserId);
+        if (!otherUser || otherUser.isBanned || otherUser.isDeleted) continue;
+        if (requestingUser && requestingUser.role !== 'admin' && this.isHiddenAdminOrStaff(otherUser)) {
+          continue;
+        }
         const profile = this.getProfileByUserId(otherUserId);
         if (profile) {
           results.push({ match, otherUserProfile: profile });
