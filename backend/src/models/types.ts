@@ -56,10 +56,13 @@ export interface StaffMember {
   phone: string;
   username: string;
   role: StaffRole;
-  password?: string;
+  password?: string; // Legacy plaintext field migrated to passwordHash on load
+  passwordHash?: string;
   createdAt: string;
   isActive: boolean;
 }
+
+export type PublicStaffMember = Omit<StaffMember, 'password' | 'passwordHash'>;
 
 export interface User {
   id: string;

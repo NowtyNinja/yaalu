@@ -2,15 +2,21 @@ import { Router } from 'express';
 import { AdminController } from '../controllers/adminController';
 import { authenticateJwt } from '../middlewares/authMiddleware';
 import { requireAdmin } from '../middlewares/adminMiddleware';
+import { adminLoginRateLimiter } from '../middlewares/rateLimiter';
+import { noCacheHeaders } from '../middlewares/security';
 
 const router = Router();
 
-// Public: Admin Login
-router.post('/login', AdminController.login);
+// Public: Admin Login (Protected by strict rate limiting & brute-force lockout)
+router.post('/login', noCacheHeaders, adminLoginRateLimiter, AdminController.login);
 
 // Protected: Admin only
+router.use(noCacheHeaders);
 router.use(authenticateJwt);
 router.use(requireAdmin);
+
+// Change Admin Password
+router.post('/change-password', AdminController.changePassword);
 
 // Analytics & Dashboard KPIs
 router.get('/stats', AdminController.getStats);

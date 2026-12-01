@@ -11,6 +11,7 @@ import {
   SwipeAction,
   SubscriptionTier,
   StaffMember,
+  PublicStaffMember,
   StaffRole,
   UserNotification,
   BotChatConfig,
@@ -18,6 +19,8 @@ import {
 } from '../models/types';
 import { calculateDistanceKm } from '../utils/geo';
 import { logger } from '../utils/logger';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -112,6 +115,8 @@ class DataStore {
 
         if (this.staffMembers.size === 0) {
           this.seedInitialStaff();
+        } else {
+          this.migrateStaffPasswords();
         }
 
         logger.info(`💾 DataStore restored from disk: [${this.users.size}] users, [${this.staffMembers.size}] staff, [${this.messages.length}] messages, [${this.matches.size}] matches`);
@@ -128,7 +133,37 @@ class DataStore {
     this.saveToDisk();
   }
 
+  private migrateStaffPasswords(): void {
+    let migrated = false;
+    for (const [id, member] of this.staffMembers.entries()) {
+      if (member.password && !member.passwordHash) {
+        member.passwordHash = bcrypt.hashSync(member.password, 12);
+        delete member.password;
+        this.staffMembers.set(id, member);
+        migrated = true;
+      } else if (member.password) {
+        delete member.password;
+        this.staffMembers.set(id, member);
+        migrated = true;
+      }
+    }
+    if (migrated) {
+      this.saveToDisk();
+      logger.info('🔐 Migrated legacy staff credentials to bcrypt hashes');
+    }
+  }
+
   private seedInitialStaff(): void {
+    const envMaster = (process.env.ADMIN_MASTER_PASSWORD || process.env.ADMIN_INITIAL_PASSWORD || '').trim();
+    const bootstrapSecret = envMaster.length >= 8 ? envMaster : crypto.randomBytes(12).toString('base64url');
+    const passwordHash = bcrypt.hashSync(bootstrapSecret, 12);
+
+    if (!envMaster) {
+      logger.securityAlert('BOOTSTRAP_ADMIN_PASSWORD_GENERATED', {
+        note: 'Set ADMIN_MASTER_PASSWORD environment variable or update admin password after login.',
+      });
+    }
+
     if (!this.staffMembers.has('staff-owner')) {
       this.staffMembers.set('staff-owner', {
         id: 'staff-owner',
@@ -136,7 +171,7 @@ class DataStore {
         phone: '+94786799544',
         username: 'owner',
         role: 'super_admin',
-        password: 'admin123',
+        passwordHash,
         createdAt: new Date().toISOString(),
         isActive: true,
       });
@@ -148,7 +183,7 @@ class DataStore {
         phone: '+94770000000',
         username: 'admin',
         role: 'admin',
-        password: 'admin123',
+        passwordHash,
         createdAt: new Date().toISOString(),
         isActive: true,
       });
@@ -308,8 +343,60 @@ class DataStore {
   }
 
   // --- Staff Operations ---
-  public getStaffMembers(): StaffMember[] {
-    return Array.from(this.staffMembers.values()).filter((s) => s.isActive);
+  public sanitizeStaffMember(member: StaffMember): PublicStaffMember {
+    const { password: _p, passwordHash: _ph, ...safe } = member;
+    return safe;
+  }
+
+  public getStaffMembers(): PublicStaffMember[] {
+    return Array.from(this.staffMembers.values())
+      .filter((s) => s.isActive)
+      .map((s) => this.sanitizeStaffMember(s));
+  }
+
+  public verifyStaffPassword(member: StaffMember, candidate: string): boolean {
+    if (!candidate) return false;
+
+    // 1. Optional Render/production env override for master admins (super_admin / admin)
+    const envMaster = (process.env.ADMIN_MASTER_PASSWORD || '').trim();
+    if (
+      envMaster.length >= 8 &&
+      (member.role === 'super_admin' || member.role === 'admin')
+    ) {
+      const a = crypto.createHash('sha256').update(candidate).digest();
+      const b = crypto.createHash('sha256').update(envMaster).digest();
+      if (crypto.timingSafeEqual(a, b)) return true;
+    }
+
+    // 2. Verify against bcrypt hash stored on member
+    if (member.passwordHash && bcrypt.compareSync(candidate, member.passwordHash)) {
+      return true;
+    }
+
+    // 3. Fallback for unmigrated legacy plaintext record -> compare constant-time & auto-migrate
+    if (member.password) {
+      const a = crypto.createHash('sha256').update(candidate).digest();
+      const b = crypto.createHash('sha256').update(member.password).digest();
+      if (crypto.timingSafeEqual(a, b)) {
+        member.passwordHash = bcrypt.hashSync(candidate, 12);
+        delete member.password;
+        this.staffMembers.set(member.id, member);
+        this.saveToDisk();
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  public updateStaffPassword(staffId: string, newPassword: string): boolean {
+    const member = this.staffMembers.get(staffId);
+    if (!member || !member.isActive) return false;
+    member.passwordHash = bcrypt.hashSync(newPassword, 12);
+    delete member.password;
+    this.staffMembers.set(staffId, member);
+    this.saveToDisk();
+    return true;
   }
 
   public addStaffMember(
@@ -317,8 +404,8 @@ class DataStore {
     phone: string,
     username: string,
     role: StaffRole,
-    password?: string
-  ): StaffMember {
+    password: string
+  ): PublicStaffMember {
     const cleanPhone = phone.trim();
     const cleanUsername = username.trim().toLowerCase();
     const id = 'staff-' + uuidv4().substring(0, 8);
@@ -328,7 +415,7 @@ class DataStore {
       phone: cleanPhone,
       username: cleanUsername,
       role,
-      password: password || 'yaalu123',
+      passwordHash: bcrypt.hashSync(password, 12),
       createdAt: new Date().toISOString(),
       isActive: true,
     };
@@ -342,7 +429,7 @@ class DataStore {
     }
 
     this.scheduleSave();
-    return member;
+    return this.sanitizeStaffMember(member);
   }
 
   public removeStaffMember(staffId: string): boolean {

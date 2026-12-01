@@ -40,6 +40,16 @@ export const authRateLimiter = rateLimit({
   handler: standardHandler('AUTH_BRUTE_FORCE_PROTECTION'),
 });
 
+// 2b. Strict Admin Login Rate Limiter (Brute-force protection)
+export const adminLoginRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 mins
+  max: 10, // max 10 failed attempts per 15 mins per IP
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: standardHandler('ADMIN_LOGIN_BRUTE_FORCE_PROTECTION'),
+});
+
 // 3. Swipe Engine Anti-Bot Limiter (Prevent automated scraping/swiping)
 export const swipeRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute

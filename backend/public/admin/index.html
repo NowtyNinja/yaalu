@@ -63,35 +63,28 @@
         <p class="text-sm text-slate-500 mt-1">Enter your master administrator credentials</p>
       </div>
 
-      <form id="adminLoginForm" action="javascript:void(0);" onsubmit="executeAdminLogin(); return false;" class="space-y-4">
+      <form id="adminLoginForm" action="javascript:void(0);" onsubmit="executeAdminLogin(); return false;" autocomplete="off" class="space-y-4">
         <div>
           <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Username / Phone</label>
-          <input type="text" id="loginUsername" value="admin" required
+          <input type="text" id="loginUsername" placeholder="Enter username or phone" autocomplete="username" required
             class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-coral/20 focus:border-coral text-slate-900 font-medium" />
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Password / Master OTP</label>
-          <input type="password" id="loginPassword" value="admin123" required
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">Password</label>
+          <input type="password" id="loginPassword" placeholder="Enter password" autocomplete="current-password" required
             class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-coral/20 focus:border-coral text-slate-900 font-medium" />
         </div>
         <div id="loginError" class="text-red-500 text-xs font-semibold hidden"></div>
-        <button type="button" id="loginBtn" onclick="executeAdminLogin()"
+        <button type="submit" id="loginBtn"
           class="w-full py-3.5 bg-gradient-to-r from-coral to-rose-500 text-white rounded-xl font-bold shadow-lg shadow-coral/30 hover:opacity-95 transition-all">
           Unlock Admin Panel
         </button>
-        <button type="button" id="quickUnlockBtn" onclick="quickDemoUnlock()"
-          class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 border border-slate-200">
-          ⚡ 1-Click Master Login
-        </button>
       </form>
-      <div class="mt-4 text-center text-xs text-slate-400">
-        Master Admin Credentials: <span class="font-bold text-slate-600">admin / admin123</span>
-      </div>
     </div>
   </div>
 
-  <!-- MAIN DASHBOARD CONTENT -->
-  <main id="dashboardMain" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-8">
+  <!-- MAIN DASHBOARD CONTENT (Hidden until authenticated) -->
+  <main id="dashboardMain" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-8 hidden">
     
     <!-- STATS KPI GRID -->
     <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -740,17 +733,48 @@
     </div>
   </div>
 
+  <!-- CHANGE ADMIN PASSWORD MODAL -->
+  <div id="changePasswordModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">Change Admin Password</h3>
+          <p class="text-xs text-slate-500">Use at least 8 characters with letters, numbers &amp; symbols</p>
+        </div>
+        <button onclick="closeChangePasswordModal()" class="text-slate-400 hover:text-slate-700 font-bold text-lg px-2">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Current Password</label>
+          <input type="password" id="cpCurrentPassword" autocomplete="current-password" placeholder="Enter current password"
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">New Password</label>
+          <input type="password" id="cpNewPassword" autocomplete="new-password" placeholder="Minimum 8 characters"
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Confirm New Password</label>
+          <input type="password" id="cpConfirmPassword" autocomplete="new-password" placeholder="Re-enter new password"
+            class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" />
+        </div>
+        <div id="cpFeedback" class="hidden p-2.5 rounded-xl text-xs font-semibold"></div>
+      </div>
+      <div class="flex gap-3 pt-1">
+        <button onclick="closeChangePasswordModal()" class="flex-1 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200">Cancel</button>
+        <button id="cpSubmitBtn" onclick="submitChangePassword()" class="flex-1 py-2.5 text-xs font-bold text-white bg-coral rounded-xl hover:bg-coral-hover shadow-md shadow-coral/30">Update Password</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const API_BASE = window.location.origin + '/api/v1';
-    let currentAdminToken = localStorage.getItem('yaalu_admin_token') || sessionStorage.getItem('yaalu_admin_token');
+    localStorage.removeItem('yaalu_admin_token');
+    let currentAdminToken = sessionStorage.getItem('yaalu_admin_token');
 
     // Init
     window.addEventListener('DOMContentLoaded', () => {
-      // Wire up buttons programmatically as well
-      const loginBtn = document.getElementById('loginBtn');
-      if (loginBtn) loginBtn.addEventListener('click', executeAdminLogin);
-      const quickBtn = document.getElementById('quickUnlockBtn');
-      if (quickBtn) quickBtn.addEventListener('click', quickDemoUnlock);
       const form = document.getElementById('adminLoginForm');
       if (form) {
         form.addEventListener('submit', (e) => {
@@ -772,31 +796,35 @@
 
     function showLoginOverlay() {
       const overlay = document.getElementById('loginOverlay');
+      const dash = document.getElementById('dashboardMain');
       if (overlay) overlay.classList.remove('hidden');
+      if (dash) dash.classList.add('hidden');
     }
 
     function hideLoginOverlay() {
       const overlay = document.getElementById('loginOverlay');
+      const dash = document.getElementById('dashboardMain');
       if (overlay) overlay.classList.add('hidden');
-    }
-
-    function quickDemoUnlock() {
-      const uInput = document.getElementById('loginUsername');
-      const pInput = document.getElementById('loginPassword');
-      if (uInput) uInput.value = 'admin';
-      if (pInput) pInput.value = 'admin123';
-      executeAdminLogin();
+      if (dash) dash.classList.remove('hidden');
     }
 
     async function executeAdminLogin(e) {
       if (e && e.preventDefault) e.preventDefault();
       const uInput = document.getElementById('loginUsername');
       const pInput = document.getElementById('loginPassword');
-      const u = uInput ? uInput.value.trim() : 'admin';
-      const p = pInput ? pInput.value.trim() : 'admin123';
+      const u = uInput ? uInput.value.trim() : '';
+      const p = pInput ? pInput.value.trim() : '';
       const errBox = document.getElementById('loginError');
       const loginBtn = document.getElementById('loginBtn');
-      
+
+      if (!u || !p) {
+        if (errBox) {
+          errBox.textContent = 'Please enter both username and password.';
+          errBox.classList.remove('hidden');
+        }
+        return;
+      }
+
       if (errBox) errBox.classList.add('hidden');
       if (loginBtn) {
         loginBtn.disabled = true;
@@ -812,18 +840,21 @@
         const data = await res.json();
         if (data.success && data.data && data.data.token) {
           currentAdminToken = data.data.token;
-          localStorage.setItem('yaalu_admin_token', currentAdminToken);
+          localStorage.removeItem('yaalu_admin_token');
           sessionStorage.setItem('yaalu_admin_token', currentAdminToken);
+          if (pInput) pInput.value = '';
           hideLoginOverlay();
           renderAuthHeader();
           await loadAllAdminData();
         } else {
+          if (pInput) pInput.value = '';
           if (errBox) {
-            errBox.textContent = data.message || 'Invalid administrator credentials. Try admin / admin123';
+            errBox.textContent = data.message || 'Invalid administrator credentials.';
             errBox.classList.remove('hidden');
           }
         }
       } catch (err) {
+        if (pInput) pInput.value = '';
         if (errBox) {
           errBox.textContent = 'Server connection error: ' + err.message;
           errBox.classList.remove('hidden');
@@ -843,8 +874,71 @@
       localStorage.removeItem('yaalu_admin_token');
       sessionStorage.removeItem('yaalu_admin_token');
       currentAdminToken = null;
+      const pInput = document.getElementById('loginPassword');
+      if (pInput) pInput.value = '';
       showLoginOverlay();
       renderAuthHeader();
+    }
+
+    function openChangePasswordModal() {
+      document.getElementById('cpCurrentPassword').value = '';
+      document.getElementById('cpNewPassword').value = '';
+      document.getElementById('cpConfirmPassword').value = '';
+      const fb = document.getElementById('cpFeedback');
+      if (fb) fb.className = 'hidden p-2.5 rounded-xl text-xs font-semibold';
+      document.getElementById('changePasswordModal').classList.remove('hidden');
+    }
+
+    function closeChangePasswordModal() {
+      document.getElementById('changePasswordModal').classList.add('hidden');
+    }
+
+    async function submitChangePassword() {
+      const currentPassword = document.getElementById('cpCurrentPassword').value.trim();
+      const newPassword = document.getElementById('cpNewPassword').value.trim();
+      const confirmPassword = document.getElementById('cpConfirmPassword').value.trim();
+      const fb = document.getElementById('cpFeedback');
+      const btn = document.getElementById('cpSubmitBtn');
+
+      const showFb = (msg, ok) => {
+        fb.textContent = msg;
+        fb.className = ok
+          ? 'p-2.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 block'
+          : 'p-2.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 border border-red-200 block';
+      };
+
+      if (!currentPassword || !newPassword || !confirmPassword) {
+        showFb('All password fields are required.', false);
+        return;
+      }
+      if (newPassword.length < 8) {
+        showFb('New password must be at least 8 characters.', false);
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        showFb('New passwords do not match.', false);
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Updating...';
+      try {
+        const res = await authFetch(`${API_BASE}/admin/change-password`, {
+          method: 'POST',
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+        if (res.success) {
+          showFb('Password updated successfully.', true);
+          setTimeout(() => closeChangePasswordModal(), 900);
+        } else {
+          showFb(res.message || 'Failed to update password.', false);
+        }
+      } catch (e) {
+        showFb(e.message || 'Failed to update password.', false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Update Password';
+      }
     }
 
     function renderAuthHeader() {
@@ -853,8 +947,11 @@
         area.innerHTML = `
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span class="text-xs font-bold text-slate-700">Logged in as Master Admin</span>
+            <span class="text-xs font-bold text-slate-700">Master Admin</span>
           </div>
+          <button onclick="openChangePasswordModal()" class="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition-colors">
+            Change Password
+          </button>
           <button onclick="logoutAdmin()" class="text-xs font-bold text-red-500 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-xl transition-colors">
             Logout
           </button>

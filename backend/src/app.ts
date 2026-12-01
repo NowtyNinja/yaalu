@@ -205,21 +205,27 @@ export function createApp(): Application {
     res.sendFile(path.join(publicDir, 'delete-account.html'));
   });
 
-  // Serve static assets from public directory
-  app.use(express.static(publicDir));
-
-  // Admin Dashboard Web Portal - remove restrictive CSP for web admin portal
+  // Admin Dashboard Web Portal - remove restrictive CSP for web admin portal & disable caching
   app.use('/admin', (_req: Request, res: Response, next) => {
     res.removeHeader('Content-Security-Policy');
     res.removeHeader('X-Frame-Options');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     next();
-  }, express.static(path.join(__dirname, '../public/admin')));
+  }, express.static(path.join(__dirname, '../public/admin'), { cacheControl: false, etag: false }));
 
   app.get('/admin*', (_req: Request, res: Response) => {
     res.removeHeader('Content-Security-Policy');
     res.removeHeader('X-Frame-Options');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.sendFile(path.join(__dirname, '../public/admin/index.html'));
   });
+
+  // Serve static assets from public directory
+  app.use(express.static(publicDir));
 
   // 7. Mount Main API Routes
   app.use(config.apiPrefix, apiRoutes);

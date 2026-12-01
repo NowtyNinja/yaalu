@@ -18,6 +18,9 @@ export function sanitizeInput(value: any, key?: string): any {
       key === 'photoUrl' ||
       key === 'photos' ||
       key === 'password' ||
+      key === 'currentPassword' ||
+      key === 'newPassword' ||
+      key === 'otp' ||
       key === 'email' ||
       clean.startsWith('http://') ||
       clean.startsWith('https://') ||

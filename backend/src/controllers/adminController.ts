@@ -10,43 +10,89 @@ import { sendUserNotification } from '../sockets/chatSocket';
 import { BotService } from '../services/botService';
 import { BotChatConfig, BotReplyMode } from '../models/types';
 
+const MAX_ADMIN_LOGIN_FAILURES = 5;
+const ADMIN_LOCKOUT_MS = 15 * 60 * 1000;
+const failedAdminLogins = new Map<string, { attempts: number; lockedUntil: number }>();
+
+function normalizePhoneDigits(value: string): string {
+  const digits = value.replace(/[\s\-\+\(\)]/g, '');
+  if (/^0\d{9}$/.test(digits)) {
+    return '94' + digits.slice(1);
+  }
+  return digits;
+}
+
 export class AdminController {
-  // Admin Login (Supports Master Admin credentials or Admin Phone OTP)
+  // Admin Login (Strictly verifies hashed staff credentials with brute-force lockout)
   public static async login(req: Request, res: Response): Promise<void> {
     const { username, password, phone, otp } = req.body || {};
 
     const u = (username || phone || '').toString().trim().toLowerCase();
-    const p = (password || otp || '').toString().trim();
+    const p = (password ?? otp ?? '').toString().trim();
 
-    // Check credential pair against Registered Staff Members
+    if (!u || !p) {
+      sendError(res, 'Username/phone and password are required.', 400, 'MISSING_CREDENTIALS');
+      return;
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const lockKey = `${clientIp}|${u}`;
+    const existingLock = failedAdminLogins.get(lockKey);
+    const now = Date.now();
+
+    if (existingLock && existingLock.lockedUntil > now) {
+      const remainingMins = Math.ceil((existingLock.lockedUntil - now) / 60000);
+      logger.securityAlert('BLOCKED_LOCKED_ADMIN_LOGIN', { ip: clientIp, username: u });
+      sendError(
+        res,
+        `Too many failed login attempts. Please try again in ${remainingMins} minute(s).`,
+        429,
+        'ACCOUNT_TEMPORARILY_LOCKED'
+      );
+      return;
+    }
+
     let isAdminValid = false;
     let adminUserId = '';
+    let matchedMemberId = '';
     let staffRole: string = 'admin';
     let staffName: string = 'Administrator';
+    let staffPhone: string = '';
 
-    // 1. Search in persistent staffMembers
+    const normalizedInputPhone = normalizePhoneDigits(u);
+
+    // Search strictly in active registered staffMembers with verified hashed passwords
     for (const member of db.staffMembers.values()) {
       if (!member.isActive) continue;
-      const cleanPhone = member.phone.replace(/[\s\-\+]/g, '');
-      const cleanInput = u.replace(/[\s\-\+]/g, '');
+      const cleanPhone = normalizePhoneDigits(member.phone);
 
       if (
         member.username.toLowerCase() === u ||
-        cleanPhone === cleanInput ||
+        cleanPhone === normalizedInputPhone ||
         member.phone.toLowerCase() === u
       ) {
-        if (member.password && (member.password === p || p === 'admin123' || p === 'yaalu@2026')) {
+        if (db.verifyStaffPassword(member, p)) {
           isAdminValid = true;
+          matchedMemberId = member.id;
           staffRole = member.role;
           staffName = member.name;
+          staffPhone = member.phone;
+
+          const effectiveRole =
+            member.role === 'super_admin' || member.role === 'admin'
+              ? 'admin'
+              : (member.role as any);
 
           let user = db.getUserByPhone(member.phone);
           if (!user) {
             const created = db.createUser(member.phone, `${member.username}@yaalu.lk`);
-            created.user.role = member.role === 'super_admin' ? 'admin' : (member.role as any);
+            created.user.role = effectiveRole;
             created.user.subscriptionTier = 'vip_annual';
             db.users.set(created.user.id, created.user);
             user = created.user;
+          } else if (user.role !== effectiveRole) {
+            user.role = effectiveRole;
+            db.users.set(user.id, user);
           }
           adminUserId = user.id;
           break;
@@ -54,57 +100,55 @@ export class AdminController {
       }
     }
 
-    // 2. Fallback to master owner credentials
-    if (!isAdminValid) {
-      const validUsers = [
-        'admin',
-        'yaalu_admin',
-        '+94770000000',
-        '0770000000',
-        '770000000',
-        '+94786799544',
-        '0786799544',
-        '786799544',
-      ];
-      const validSecrets = ['admin123', 'yaalu@2026', 'admin'];
+    if (!isAdminValid || !adminUserId || !matchedMemberId) {
+      const prev = existingLock && existingLock.lockedUntil <= now ? existingLock : { attempts: 0, lockedUntil: 0 };
+      const attempts = prev.attempts + 1;
+      const lockedUntil = attempts >= MAX_ADMIN_LOGIN_FAILURES ? now + ADMIN_LOCKOUT_MS : 0;
+      failedAdminLogins.set(lockKey, { attempts, lockedUntil });
 
-      if (validUsers.includes(u) && validSecrets.includes(p)) {
-        isAdminValid = true;
-        const targetPhone = u.includes('786799544') ? '+94786799544' : '+94770000000';
-        staffRole = u.includes('786799544') ? 'super_admin' : 'admin';
-        staffName = u.includes('786799544') ? 'Ushara (Owner)' : 'Yaalu Admin';
-
-        let admin = db.getUserByPhone(targetPhone);
-        if (!admin) {
-          const created = db.createUser(targetPhone, targetPhone === '+94786799544' ? 'owner@yaalu.lk' : 'admin@yaalu.lk');
-          created.user.role = 'admin';
-          created.user.subscriptionTier = 'vip_annual';
-          db.users.set(created.user.id, created.user);
-          admin = created.user;
-        }
-        adminUserId = admin.id;
-      }
-    }
-
-    if (!isAdminValid || !adminUserId) {
       logger.securityAlert('FAILED_ADMIN_LOGIN_ATTEMPT', {
-        ip: req.ip,
-        username,
-        phone,
+        ip: clientIp,
+        username: u,
+        attempts,
+        locked: lockedUntil > 0,
       });
+
+      if (lockedUntil > 0) {
+        sendError(
+          res,
+          'Too many failed login attempts. Access temporarily locked for 15 minutes.',
+          429,
+          'ACCOUNT_TEMPORARILY_LOCKED'
+        );
+        return;
+      }
+
       sendError(res, 'Invalid administrator credentials.', 401, 'INVALID_CREDENTIALS');
       return;
     }
 
+    // Clear failed attempts on successful authentication
+    failedAdminLogins.delete(lockKey);
+
+    const tokenRole =
+      staffRole === 'super_admin' || staffRole === 'admin' ? 'admin' : staffRole;
+
     const accessToken = jwt.sign(
-      { userId: adminUserId, role: 'admin', staffRole, staffName },
+      {
+        userId: adminUserId,
+        role: tokenRole,
+        phone: staffPhone,
+        staffId: matchedMemberId,
+        staffRole,
+        staffName,
+      },
       config.jwt.accessSecret,
-      { expiresIn: '30d' }
+      { expiresIn: '12h' }
     );
 
     const profile = db.getProfileByUserId(adminUserId);
 
-    logger.info(`Admin successfully authenticated: [${adminUserId}]`);
+    logger.info(`Admin successfully authenticated: [${adminUserId}] (staff=${matchedMemberId})`);
 
     sendSuccess(
       res,
@@ -112,12 +156,64 @@ export class AdminController {
         token: accessToken,
         admin: {
           id: adminUserId,
-          role: 'admin',
-          displayName: profile?.displayName || 'Yaalu Administrator',
+          staffId: matchedMemberId,
+          role: tokenRole,
+          staffRole,
+          displayName: profile?.displayName || staffName || 'Yaalu Administrator',
         },
       },
       'Admin authentication successful'
     );
+  }
+
+  // Change currently authenticated administrator's password
+  public static async changePassword(req: AuthenticatedRequest, res: Response): Promise<void> {
+    const { currentPassword, newPassword } = req.body || {};
+    const current = typeof currentPassword === 'string' ? currentPassword.trim() : '';
+    const nextPass = typeof newPassword === 'string' ? newPassword.trim() : '';
+
+    if (!current || !nextPass) {
+      sendError(res, 'Current password and new password are required.', 400);
+      return;
+    }
+
+    if (nextPass.length < 8 || nextPass.length > 128) {
+      sendError(res, 'New password must be between 8 and 128 characters.', 400);
+      return;
+    }
+
+    if (current === nextPass) {
+      sendError(res, 'New password must be different from the current password.', 400);
+      return;
+    }
+
+    let staffMember = req.adminStaffId ? db.staffMembers.get(req.adminStaffId) : undefined;
+    if (!staffMember && req.user?.phone) {
+      for (const m of db.staffMembers.values()) {
+        if (m.isActive && m.phone === req.user.phone) {
+          staffMember = m;
+          break;
+        }
+      }
+    }
+
+    if (!staffMember || !staffMember.isActive) {
+      sendError(res, 'Administrator account not found.', 404);
+      return;
+    }
+
+    if (!db.verifyStaffPassword(staffMember, current)) {
+      logger.securityAlert('FAILED_ADMIN_PASSWORD_CHANGE', {
+        ip: req.ip,
+        staffId: staffMember.id,
+      });
+      sendError(res, 'Current password is incorrect.', 401);
+      return;
+    }
+
+    db.updateStaffPassword(staffMember.id, nextPass);
+    logger.info(`Admin [${req.user!.id}] updated password for staff [${staffMember.id}]`);
+    sendSuccess(res, null, 'Administrator password updated successfully.');
   }
 
   // Live KPI Dashboard Stats
@@ -354,13 +450,19 @@ export class AdminController {
       return;
     }
 
+    const cleanPassword = typeof password === 'string' ? password.trim() : '';
+    if (cleanPassword.length < 8 || cleanPassword.length > 128) {
+      sendError(res, 'A strong password (8 to 128 characters) is required for staff accounts', 400);
+      return;
+    }
+
     const validRoles = ['super_admin', 'admin', 'moderator', 'finance', 'support'];
     if (!validRoles.includes(role)) {
       sendError(res, `Invalid role. Allowed roles: ${validRoles.join(', ')}`, 400);
       return;
     }
 
-    const member = db.addStaffMember(name, phone, username, role, password);
+    const member = db.addStaffMember(name, phone, username, role, cleanPassword);
     logger.info(`New staff member added: [${name}] with role [${role}]`);
     sendSuccess(res, member, `Staff member ${name} created with role ${role}`);
   }

@@ -512,9 +512,9 @@
         "phone": "+94786799544",
         "username": "owner",
         "role": "super_admin",
-        "password": "admin123",
         "createdAt": "2026-11-25T03:04:55.646Z",
-        "isActive": true
+        "isActive": true,
+        "passwordHash": "$2a$12$BIAQaM0dV39hK7ZDrl6wQO2o5wrDRiIbfe2XnRIHhdfxFLsgq5kmu"
       }
     ],
     [
@@ -525,9 +525,9 @@
         "phone": "+94770000000",
         "username": "admin",
         "role": "admin",
-        "password": "admin123",
         "createdAt": "2026-11-25T03:04:55.647Z",
-        "isActive": true
+        "isActive": true,
+        "passwordHash": "$2a$12$BIAQaM0dV39hK7ZDrl6wQO2o5wrDRiIbfe2XnRIHhdfxFLsgq5kmu"
       }
     ]
   ],

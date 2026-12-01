@@ -8,6 +8,8 @@ import { User } from '../models/types';
 
 export interface AuthenticatedRequest extends Request {
   user?: User;
+  adminStaffId?: string;
+  staffRole?: string;
 }
 
 export function authenticateJwt(
@@ -29,6 +31,8 @@ export function authenticateJwt(
       userId: string;
       role: string;
       phone?: string;
+      staffId?: string;
+      staffRole?: string;
     };
 
     let user = db.getUserById(payload.userId);
@@ -78,6 +82,8 @@ export function authenticateJwt(
     }
 
     req.user = user;
+    req.adminStaffId = payload.staffId;
+    req.staffRole = payload.staffRole;
     next();
   } catch (err: any) {
     if (err.name === 'TokenExpiredError') {
