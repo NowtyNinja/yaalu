@@ -34,3 +34,7 @@ services:
         value: yaalu_payhere_secret_hash_dev
       - key: PAYHERE_ENV
         value: sandbox
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_MASTER_PASSWORD
+        sync: false

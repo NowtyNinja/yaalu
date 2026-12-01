@@ -7,6 +7,7 @@ import paymentRoutes from './paymentRoutes';
 import verificationRoutes from './verificationRoutes';
 import adminRoutes from './adminRoutes';
 import notificationRoutes from './notificationRoutes';
+import { db } from '../database/store';
 
 const router = Router();
 
@@ -74,6 +75,7 @@ router.get('/health', (_req, res) => {
     timestamp: new Date().toISOString(),
     service: 'Yaalu Dating App API',
     version: '1.0.0',
+    database: db.getStorageStatus(),
     security: {
       zeroTrust: true,
       sqlInjectionProtected: true,

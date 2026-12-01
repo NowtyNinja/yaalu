@@ -19,6 +19,7 @@ import {
 } from '../models/types';
 import { calculateDistanceKm } from '../utils/geo';
 import { logger } from '../utils/logger';
+import { cloudDb, CloudStorageStatus } from './cloudDb';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -65,6 +66,64 @@ class DataStore {
     this.initPersistence();
   }
 
+  private applySnapshot(parsed: any): void {
+    if (!parsed || typeof parsed !== 'object') return;
+    if (parsed.users && Array.isArray(parsed.users)) {
+      this.users = new Map(parsed.users);
+    }
+    if (parsed.profiles && Array.isArray(parsed.profiles)) {
+      this.profiles = new Map(parsed.profiles);
+    }
+    if (parsed.matches && Array.isArray(parsed.matches)) {
+      this.matches = new Map(parsed.matches);
+    }
+    if (parsed.payments && Array.isArray(parsed.payments)) {
+      this.payments = new Map(parsed.payments);
+    }
+    if (Array.isArray(parsed.swipes)) {
+      this.swipes = parsed.swipes;
+    }
+    if (Array.isArray(parsed.messages)) {
+      this.messages = parsed.messages;
+    }
+    if (Array.isArray(parsed.reports)) {
+      this.reports = parsed.reports;
+    }
+    if (Array.isArray(parsed.dateRatings)) {
+      this.dateRatings = parsed.dateRatings;
+    }
+    if (Array.isArray(parsed.demoUserIds)) {
+      this.demoUserIds = new Set(parsed.demoUserIds);
+    }
+    if (parsed.staffMembers && Array.isArray(parsed.staffMembers)) {
+      this.staffMembers = new Map(parsed.staffMembers);
+    }
+    if (parsed.pendingNotifications && Array.isArray(parsed.pendingNotifications)) {
+      this.pendingNotifications = new Map(parsed.pendingNotifications);
+    }
+    if (parsed.globalBotConfig && typeof parsed.globalBotConfig === 'object') {
+      this.globalBotConfig = { ...this.globalBotConfig, ...parsed.globalBotConfig };
+    }
+  }
+
+  private buildSnapshot(): Record<string, any> {
+    return {
+      users: Array.from(this.users.entries()),
+      profiles: Array.from(this.profiles.entries()),
+      matches: Array.from(this.matches.entries()),
+      payments: Array.from(this.payments.entries()),
+      swipes: this.swipes,
+      messages: this.messages,
+      reports: this.reports,
+      dateRatings: this.dateRatings,
+      demoUserIds: Array.from(this.demoUserIds),
+      staffMembers: Array.from(this.staffMembers.entries()),
+      pendingNotifications: Array.from(this.pendingNotifications.entries()),
+      globalBotConfig: this.globalBotConfig,
+      savedAt: new Date().toISOString(),
+    };
+  }
+
   private initPersistence(): void {
     try {
       const dataDir = path.dirname(this.dataFilePath);
@@ -75,43 +134,7 @@ class DataStore {
       if (fs.existsSync(this.dataFilePath)) {
         const raw = fs.readFileSync(this.dataFilePath, 'utf-8');
         const parsed = JSON.parse(raw);
-
-        if (parsed.users && Array.isArray(parsed.users)) {
-          this.users = new Map(parsed.users);
-        }
-        if (parsed.profiles && Array.isArray(parsed.profiles)) {
-          this.profiles = new Map(parsed.profiles);
-        }
-        if (parsed.matches && Array.isArray(parsed.matches)) {
-          this.matches = new Map(parsed.matches);
-        }
-        if (parsed.payments && Array.isArray(parsed.payments)) {
-          this.payments = new Map(parsed.payments);
-        }
-        if (Array.isArray(parsed.swipes)) {
-          this.swipes = parsed.swipes;
-        }
-        if (Array.isArray(parsed.messages)) {
-          this.messages = parsed.messages;
-        }
-        if (Array.isArray(parsed.reports)) {
-          this.reports = parsed.reports;
-        }
-        if (Array.isArray(parsed.dateRatings)) {
-          this.dateRatings = parsed.dateRatings;
-        }
-        if (Array.isArray(parsed.demoUserIds)) {
-          this.demoUserIds = new Set(parsed.demoUserIds);
-        }
-        if (parsed.staffMembers && Array.isArray(parsed.staffMembers)) {
-          this.staffMembers = new Map(parsed.staffMembers);
-        }
-        if (parsed.pendingNotifications && Array.isArray(parsed.pendingNotifications)) {
-          this.pendingNotifications = new Map(parsed.pendingNotifications);
-        }
-        if (parsed.globalBotConfig && typeof parsed.globalBotConfig === 'object') {
-          this.globalBotConfig = { ...this.globalBotConfig, ...parsed.globalBotConfig };
-        }
+        this.applySnapshot(parsed);
 
         if (this.staffMembers.size === 0) {
           this.seedInitialStaff();
@@ -131,6 +154,44 @@ class DataStore {
     this.seedInitialStaff();
     this.seedInitialData();
     this.saveToDisk();
+  }
+
+  public async initCloudDatabase(): Promise<void> {
+    const connected = await cloudDb.init();
+    if (!connected) return;
+
+    const cloudSnapshot = await cloudDb.loadSnapshot();
+    if (cloudSnapshot && typeof cloudSnapshot === 'object') {
+      this.applySnapshot(cloudSnapshot);
+      if (this.staffMembers.size === 0) {
+        this.seedInitialStaff();
+      } else {
+        this.migrateStaffPasswords();
+      }
+      this.purgeDemoUsers();
+      this.seedInitialData();
+      this.saveToDisk(false);
+      logger.info(`☁️ DataStore hydrated from Cloud PostgreSQL: [${this.users.size}] users, [${this.staffMembers.size}] staff, [${this.messages.length}] messages, [${this.matches.size}] matches`);
+    } else {
+      await cloudDb.saveNow(this.buildSnapshot());
+      logger.info(`☁️ Initialized Cloud PostgreSQL snapshot with [${this.users.size}] users & [${this.staffMembers.size}] staff`);
+    }
+  }
+
+  public async flushCloudDatabase(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+      this.saveToDisk(false);
+    }
+    if (cloudDb.isConfigured()) {
+      await cloudDb.saveNow(this.buildSnapshot());
+    }
+    await cloudDb.close();
+  }
+
+  public getStorageStatus(): CloudStorageStatus {
+    return cloudDb.getStatus();
   }
 
   private migrateStaffPasswords(): void {
@@ -253,34 +314,23 @@ class DataStore {
     logger.info(`✅ Demo users purged. Active authentic users: [${this.users.size}]`);
   }
 
-  public saveToDisk(): void {
+  public saveToDisk(syncCloud = true): void {
+    const dump = this.buildSnapshot();
     try {
       const dataDir = path.dirname(this.dataFilePath);
       if (!fs.existsSync(dataDir)) {
         fs.mkdirSync(dataDir, { recursive: true });
       }
 
-      const dump = {
-        users: Array.from(this.users.entries()),
-        profiles: Array.from(this.profiles.entries()),
-        matches: Array.from(this.matches.entries()),
-        payments: Array.from(this.payments.entries()),
-        swipes: this.swipes,
-        messages: this.messages,
-        reports: this.reports,
-        dateRatings: this.dateRatings,
-        demoUserIds: Array.from(this.demoUserIds),
-        staffMembers: Array.from(this.staffMembers.entries()),
-        pendingNotifications: Array.from(this.pendingNotifications.entries()),
-        globalBotConfig: this.globalBotConfig,
-        savedAt: new Date().toISOString(),
-      };
-
       const tempPath = this.dataFilePath + '.tmp';
       fs.writeFileSync(tempPath, JSON.stringify(dump, null, 2), 'utf-8');
       fs.renameSync(tempPath, this.dataFilePath);
     } catch (err: any) {
       logger.error('Failed to persist datastore to disk:', err.message);
+    }
+
+    if (syncCloud) {
+      cloudDb.enqueueSave(dump);
     }
   }
 

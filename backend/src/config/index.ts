@@ -33,4 +33,9 @@ export const config = {
   storage: {
     type: process.env.UPLOAD_STORAGE_TYPE || 'local',
   },
+
+  database: {
+    url: (process.env.DATABASE_URL || process.env.POSTGRES_URL || '').trim(),
+    sslMode: process.env.DATABASE_SSL || 'auto',
+  },
 };
