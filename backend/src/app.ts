@@ -8,6 +8,7 @@ import { globalRateLimiter } from './middlewares/rateLimiter';
 import { errorHandler } from './middlewares/errorHandler';
 import apiRoutes from './routes';
 import { resolveApkAsset } from './utils/releaseInfo';
+import { db } from './database/store';
 
 export function createApp(): Application {
   const app: Application = express();
@@ -85,6 +86,12 @@ export function createApp(): Application {
     if (!asset) {
       res.status(404).send('APK file not found or still compiling.');
       return;
+    }
+
+    const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : '';
+    const isInitialGet = req.method === 'GET' && (!rangeHeader || rangeHeader.startsWith('bytes=0-'));
+    if (isInitialGet) {
+      db.recordAppDownload(is32Bit ? 'arm32' : 'arm64');
     }
 
     const downloadName = is32Bit

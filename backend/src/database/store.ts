@@ -58,6 +58,17 @@ class DataStore {
     ],
     personaPrompt: 'Warm, playful Sri Lankan girl looking for fun chats and coffee dates.',
   };
+  public appDownloadStats: {
+    total: number;
+    arm64: number;
+    arm32: number;
+    lastDownloadedAt: string | null;
+  } = {
+    total: 0,
+    arm64: 0,
+    arm32: 0,
+    lastDownloadedAt: null,
+  };
 
   private dataFilePath = path.join(__dirname, '../../data/store.json');
   private saveTimer: NodeJS.Timeout | null = null;
@@ -104,6 +115,17 @@ class DataStore {
     if (parsed.globalBotConfig && typeof parsed.globalBotConfig === 'object') {
       this.globalBotConfig = { ...this.globalBotConfig, ...parsed.globalBotConfig };
     }
+    if (parsed.appDownloadStats && typeof parsed.appDownloadStats === 'object') {
+      this.appDownloadStats = {
+        total: Number(parsed.appDownloadStats.total) || 0,
+        arm64: Number(parsed.appDownloadStats.arm64) || 0,
+        arm32: Number(parsed.appDownloadStats.arm32) || 0,
+        lastDownloadedAt:
+          typeof parsed.appDownloadStats.lastDownloadedAt === 'string'
+            ? parsed.appDownloadStats.lastDownloadedAt
+            : null,
+      };
+    }
   }
 
   private buildSnapshot(): Record<string, any> {
@@ -120,6 +142,7 @@ class DataStore {
       staffMembers: Array.from(this.staffMembers.entries()),
       pendingNotifications: Array.from(this.pendingNotifications.entries()),
       globalBotConfig: this.globalBotConfig,
+      appDownloadStats: this.appDownloadStats,
       savedAt: new Date().toISOString(),
     };
   }
@@ -192,6 +215,32 @@ class DataStore {
 
   public getStorageStatus(): CloudStorageStatus {
     return cloudDb.getStatus();
+  }
+
+  public getDownloadStats(): {
+    total: number;
+    arm64: number;
+    arm32: number;
+    lastDownloadedAt: string | null;
+  } {
+    return { ...this.appDownloadStats };
+  }
+
+  public recordAppDownload(arch: 'arm64' | 'arm32'): {
+    total: number;
+    arm64: number;
+    arm32: number;
+    lastDownloadedAt: string | null;
+  } {
+    this.appDownloadStats.total += 1;
+    if (arch === 'arm32') {
+      this.appDownloadStats.arm32 += 1;
+    } else {
+      this.appDownloadStats.arm64 += 1;
+    }
+    this.appDownloadStats.lastDownloadedAt = new Date().toISOString();
+    this.scheduleSave();
+    return this.getDownloadStats();
   }
 
   private migrateStaffPasswords(): void {

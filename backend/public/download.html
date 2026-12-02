@@ -628,6 +628,7 @@
         <div class="pill-row">
           <span class="pill" id="version-pill">🚀 Version 1.0.17 • Android APK</span>
           <span class="pill pill-live"><span class="dot"></span> Cloud Server Online</span>
+          <span class="pill" id="downloads-pill" style="background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); color: #F8FAFC;">⬇️ <strong id="download-count-pill">0</strong> Downloads</span>
         </div>
 
         <h1>Meet, Vibe &amp; <span class="gradient-text">Connect</span> Across Sri Lanka</h1>
@@ -655,6 +656,7 @@
           <div class="toast" id="copy-toast">✅ Download page link copied! Share it on WhatsApp or open on your Android phone.</div>
 
           <div class="meta-strip">
+            <span>⬇️ <strong id="download-count-meta" style="color: #FFFFFF;">0</strong> Total Downloads</span>
             <span>🛡️ Signed &amp; Verified Build</span>
             <span>📲 Android 7.0+ Supported</span>
             <span>🇱🇰 Notify.lk SMS OTP</span>
@@ -810,36 +812,60 @@
         });
       }
 
-      fetch('/api/v1/release-info')
-        .then(function (res) { return res.ok ? res.json() : null; })
-        .then(function (data) {
-          if (!data || !data.version) return;
-          var v = data.version;
-          var pill = document.getElementById('version-pill');
-          if (pill) pill.textContent = '🚀 Version ' + v + ' • Android APK';
+      function renderDownloadCount(total) {
+        var formatted = Number(total || 0).toLocaleString();
+        var countPill = document.getElementById('download-count-pill');
+        var countMeta = document.getElementById('download-count-meta');
+        if (countPill) countPill.textContent = formatted;
+        if (countMeta) countMeta.textContent = formatted;
+      }
 
-          var title = document.getElementById('primary-btn-title');
-          var meta = document.getElementById('primary-btn-meta');
-          var sizeBadge = document.getElementById('primary-size-badge');
-          var primaryBtn = document.getElementById('primary-download-btn');
-          var legacyBtn = document.getElementById('legacy-download-btn');
-          var legacySize = document.getElementById('legacy-size-text');
-          var navLink = document.getElementById('nav-download-link');
+      function loadReleaseInfo() {
+        fetch('/api/v1/release-info?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (data) {
+            if (!data || !data.version) return;
+            var v = data.version;
+            var pill = document.getElementById('version-pill');
+            if (pill) pill.textContent = '🚀 Version ' + v + ' • Android APK';
 
-          if (title) title.textContent = 'Download Yaalu v' + v + ' APK';
-          if (meta) meta.textContent = 'v' + v + ' • 64-bit Recommended • Signed Production APK';
-          if (sizeBadge && data.arm64 && data.arm64.sizeMb) {
-            sizeBadge.textContent = data.arm64.sizeMb + ' MB ↓';
-          }
-          if (legacySize && data.arm32 && data.arm32.sizeMb) {
-            legacySize.textContent = data.arm32.sizeMb + ' MB';
-          }
-          var ts = Date.now();
-          if (primaryBtn) primaryBtn.href = '/download-apk?v=' + encodeURIComponent(v) + '&t=' + ts;
-          if (navLink) navLink.href = '/download-apk?v=' + encodeURIComponent(v) + '&t=' + ts;
-          if (legacyBtn) legacyBtn.href = '/download-apk?arch=32&v=' + encodeURIComponent(v) + '&t=' + ts;
-        })
-        .catch(function () {});
+            if (data.downloads && typeof data.downloads.total === 'number') {
+              renderDownloadCount(data.downloads.total);
+            }
+
+            var title = document.getElementById('primary-btn-title');
+            var meta = document.getElementById('primary-btn-meta');
+            var sizeBadge = document.getElementById('primary-size-badge');
+            var primaryBtn = document.getElementById('primary-download-btn');
+            var legacyBtn = document.getElementById('legacy-download-btn');
+            var legacySize = document.getElementById('legacy-size-text');
+            var navLink = document.getElementById('nav-download-link');
+
+            if (title) title.textContent = 'Download Yaalu v' + v + ' APK';
+            if (meta) meta.textContent = 'v' + v + ' • 64-bit Recommended • Signed Production APK';
+            if (sizeBadge && data.arm64 && data.arm64.sizeMb) {
+              sizeBadge.textContent = data.arm64.sizeMb + ' MB ↓';
+            }
+            if (legacySize && data.arm32 && data.arm32.sizeMb) {
+              legacySize.textContent = data.arm32.sizeMb + ' MB';
+            }
+            var ts = Date.now();
+            if (primaryBtn) primaryBtn.href = '/download-apk?v=' + encodeURIComponent(v) + '&t=' + ts;
+            if (navLink) navLink.href = '/download-apk?v=' + encodeURIComponent(v) + '&t=' + ts;
+            if (legacyBtn) legacyBtn.href = '/download-apk?arch=32&v=' + encodeURIComponent(v) + '&t=' + ts;
+          })
+          .catch(function () {});
+      }
+
+      ['primary-download-btn', 'legacy-download-btn', 'nav-download-link'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('click', function () {
+          setTimeout(loadReleaseInfo, 1200);
+        });
+      });
+
+      loadReleaseInfo();
     })();
   </script>
 </body>

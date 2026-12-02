@@ -88,7 +88,10 @@ router.get('/health', (_req, res) => {
 
 // Public App Release Metadata Endpoint
 router.get('/release-info', (_req, res) => {
-  res.status(200).json(getReleaseInfo());
+  res.status(200).json({
+    ...getReleaseInfo(),
+    downloads: db.getDownloadStats(),
+  });
 });
 
 router.use('/auth', authRoutes);
