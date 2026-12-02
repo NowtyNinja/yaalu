@@ -1068,10 +1068,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               Row(
                 children: [
                   _buildGenderChip('Female', 'female', Icons.female_rounded),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   _buildGenderChip('Male', 'male', Icons.male_rounded),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   _buildGenderChip('Non-binary', 'non-binary', Icons.transgender_rounded),
+                  const SizedBox(width: 8),
+                  _buildGenderChip('Other', 'other', Icons.person_outline_rounded),
                 ],
               ),
               const SizedBox(height: 24),
@@ -1324,8 +1326,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               const SizedBox(height: 4),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
                   color: isSelected ? AppColors.coral : AppColors.textPrimary,
                 ),

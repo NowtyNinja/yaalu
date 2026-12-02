@@ -35,33 +35,43 @@ export function authenticateJwt(
       staffRole?: string;
     };
 
+    const rawExistingUser = db.users.get(payload.userId);
+    if (rawExistingUser?.isDeleted) {
+      sendError(res, 'Account has been deleted', 401, 'ACCOUNT_DELETED');
+      return;
+    }
+
     let user = db.getUserById(payload.userId);
 
     // Resilient self-healing session restoration if container was restarted
     if (!user && payload.phone) {
-      user = db.getUserByPhone(payload.phone);
-      if (!user) {
-        // Re-seed authentic user session since token is cryptographically verified by server secret
+      const byPhone = db.getUserByPhone(payload.phone);
+      if (byPhone) {
+        // Use the active user record directly without creating mismatched map keys
+        user = byPhone;
+      } else {
+        // Re-seed authentic user session bound to the token's original userId
         const created = db.createUser(payload.phone);
-        user = created.user;
+        const generatedId = created.user.id;
+        user = { ...created.user, id: payload.userId };
+        const profile = { ...created.profile, userId: payload.userId };
+
+        if (generatedId !== payload.userId) {
+          db.users.delete(generatedId);
+          db.profiles.delete(generatedId);
+        }
+
         if (payload.phone === '+94786799544') {
           user.role = 'admin';
           user.subscriptionTier = 'vip_annual';
           user.superLikesRemaining = 999;
-          db.users.set(user.id, user);
-          const p = db.getProfileByUserId(user.id);
-          if (p) {
-            p.verificationStatus = 'verified';
-            p.displayName = 'Ushara';
-            db.profiles.set(user.id, p);
-          }
+          profile.verificationStatus = 'verified';
+          profile.displayName = 'Ushara';
         }
-      }
-      // Ensure the token's original userId maps to this user so subsequent lookups succeed
-      if (user && user.id !== payload.userId) {
+
         db.users.set(payload.userId, user);
-        const p = db.getProfileByUserId(user.id);
-        if (p) db.profiles.set(payload.userId, p);
+        db.profiles.set(payload.userId, profile);
+        db.scheduleSave();
       }
     }
 

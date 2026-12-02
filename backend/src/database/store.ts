@@ -80,10 +80,22 @@ class DataStore {
   private applySnapshot(parsed: any): void {
     if (!parsed || typeof parsed !== 'object') return;
     if (parsed.users && Array.isArray(parsed.users)) {
-      this.users = new Map(parsed.users);
+      this.users = new Map();
+      for (const [key, user] of parsed.users) {
+        if (!user || typeof user !== 'object') continue;
+        // Heal any legacy mapKey !== user.id mismatches caused by prior session restoration
+        const fixedUser = user.id !== key ? { ...user, id: key } : user;
+        this.users.set(key, fixedUser);
+      }
     }
     if (parsed.profiles && Array.isArray(parsed.profiles)) {
-      this.profiles = new Map(parsed.profiles);
+      this.profiles = new Map();
+      for (const [key, profile] of parsed.profiles) {
+        if (!profile || typeof profile !== 'object') continue;
+        // Heal any legacy mapKey !== profile.userId mismatches
+        const fixedProfile = profile.userId !== key ? { ...profile, userId: key } : profile;
+        this.profiles.set(key, fixedProfile);
+      }
     }
     if (parsed.matches && Array.isArray(parsed.matches)) {
       this.matches = new Map(parsed.matches);

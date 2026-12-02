@@ -356,7 +356,9 @@ class _ProfileBuilderScreenState extends State<ProfileBuilderScreen> {
       'birthDate': _birthDate.toIso8601String().split('T')[0],
       'age': _calculatedAge,
       'gender': _gender,
-      'interestedIn': _gender == 'female' ? ['male'] : ['female'],
+      'interestedIn': _gender == 'female'
+          ? ['male']
+          : (_gender == 'male' ? ['female'] : ['female', 'male']),
       'datingIntention': _intention,
       'homeDistrict': _homeDistrict,
       'interests': _selectedInterests,
@@ -369,6 +371,13 @@ class _ProfileBuilderScreenState extends State<ProfileBuilderScreen> {
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
         (route) => false,
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(auth.errorMessage ?? 'Failed to save profile. Please try again.'),
+          backgroundColor: AppColors.passRed,
+        ),
       );
     }
   }
