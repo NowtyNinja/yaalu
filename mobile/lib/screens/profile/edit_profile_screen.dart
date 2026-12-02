@@ -5,6 +5,7 @@ import '../../core/constants/api_endpoints.dart';
 import '../../core/services/api_service.dart';
 import '../../core/services/native_image_picker.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/discovery_provider.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -651,6 +652,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       'birthDate': _birthDate.toIso8601String().split('T')[0],
       'age': _calculatedAge,
       'gender': _gender,
+      'interestedIn': _gender == 'female'
+          ? ['male']
+          : (_gender == 'male' ? ['female'] : ['female', 'male']),
       'datingIntention': _datingIntention,
       'homeDistrict': _homeDistrict,
       'interests': _selectedInterests,
@@ -665,6 +669,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _isSaving = false);
 
     if (success) {
+      context.read<DiscoveryProvider>().fetchDiscoveryStack(clearHistory: true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('✨ Profile updated successfully!'),

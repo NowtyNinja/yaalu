@@ -5,6 +5,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/api_endpoints.dart';
 import '../../core/services/api_service.dart';
 import '../../models/profile_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/discovery_provider.dart';
 import '../discovery/widgets/match_dialog.dart';
 
@@ -24,6 +25,7 @@ class _SearchScreenState extends State<SearchScreen> {
   String _selectedDistrict = 'All';
   String _selectedInterest = 'All';
   bool _verifiedOnly = false;
+  String? _lastKnownGender;
 
   final List<String> _districts = const [
     'All',
@@ -58,7 +60,22 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    _lastKnownGender = context.read<AuthProvider>().profile?.gender.toLowerCase();
     _performSearch();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final currentGender = context.watch<AuthProvider>().profile?.gender.toLowerCase();
+    if (currentGender != _lastKnownGender) {
+      _lastKnownGender = currentGender;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _performSearch();
+        }
+      });
+    }
   }
 
   @override
@@ -90,7 +107,16 @@ class _SearchScreenState extends State<SearchScreen> {
       final res = await ApiService.get(uri.toString());
 
       final profilesData = res['data']?['profiles'] as List<dynamic>? ?? [];
-      final list = profilesData.map((json) => ProfileModel.fromJson(json)).toList();
+      final myGender = context.read<AuthProvider>().profile?.gender.toLowerCase();
+      final list = profilesData
+          .map((json) => ProfileModel.fromJson(json))
+          .where((p) {
+            final targetGender = p.gender.toLowerCase();
+            if (myGender == 'female') return targetGender == 'male';
+            if (myGender == 'male') return targetGender == 'female';
+            return true;
+          })
+          .toList();
 
       if (mounted) {
         setState(() {

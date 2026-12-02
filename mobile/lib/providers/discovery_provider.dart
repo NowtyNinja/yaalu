@@ -30,7 +30,15 @@ class DiscoveryProvider with ChangeNotifier {
   MatchModel? get latestMatch => _latestMatch;
   bool get hasNewMatch => _hasNewMatch;
 
-  Future<void> fetchDiscoveryStack({double distance = 50, int minAge = 18, int maxAge = 50}) async {
+  Future<void> fetchDiscoveryStack({
+    double distance = 50,
+    int minAge = 18,
+    int maxAge = 50,
+    bool clearHistory = false,
+  }) async {
+    if (clearHistory) {
+      _history.clear();
+    }
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();

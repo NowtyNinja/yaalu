@@ -655,10 +655,34 @@ class DataStore {
       );
     }
 
-    const updatedProfile = { ...profile, ...updates };
+    const nextUpdates = { ...updates };
+    if (nextUpdates.gender && !nextUpdates.interestedIn) {
+      const normalizedGender = nextUpdates.gender.toLowerCase();
+      if (normalizedGender === 'female') {
+        nextUpdates.interestedIn = ['male'];
+      } else if (normalizedGender === 'male') {
+        nextUpdates.interestedIn = ['female'];
+      }
+    }
+
+    const updatedProfile = { ...profile, ...nextUpdates };
     this.profiles.set(userId, updatedProfile);
     this.scheduleSave();
     return updatedProfile;
+  }
+
+  // Dating app rule: female users only see male users, male users only see female users
+  private isGenderCompatible(viewerProfile: UserProfile, targetProfile: UserProfile): boolean {
+    const viewerGender = (viewerProfile.gender || '').trim().toLowerCase();
+    const targetGender = (targetProfile.gender || '').trim().toLowerCase();
+
+    if (viewerGender === 'female') {
+      return targetGender === 'male';
+    }
+    if (viewerGender === 'male') {
+      return targetGender === 'female';
+    }
+    return true;
   }
 
   // Helper: identify admin accounts that must remain hidden from normal users
@@ -715,6 +739,11 @@ class DataStore {
         continue;
       }
 
+      // Enforce strict opposite-gender visibility for male/female users
+      if (!this.isGenderCompatible(currentProfile, profile)) {
+        continue;
+      }
+
       // Stealth mode check: If target user enabled stealth, they are ONLY visible to people they swiped right on
       if (profile.isStealthMode) {
         const hasTargetSwipedUser = this.swipes.some(
@@ -744,16 +773,7 @@ class DataStore {
       });
     }
 
-    // Prefer opposite gender; if none exist yet (e.g., new female user before male users join), fall back to eligible non-admin profiles
-    const curGender = (currentProfile.gender || '').toLowerCase();
-    let results = eligible;
-    if (curGender === 'male') {
-      const opposite = eligible.filter((p) => (p.gender || '').toLowerCase() === 'female');
-      if (opposite.length > 0) results = opposite;
-    } else if (curGender === 'female') {
-      const opposite = eligible.filter((p) => (p.gender || '').toLowerCase() === 'male');
-      if (opposite.length > 0) results = opposite;
-    }
+    const results = eligible;
 
     // Sort boosted profiles first, then by distance
     results.sort((a, b) => {
@@ -805,6 +825,11 @@ class DataStore {
 
       // Hide ONLY Admin accounts from normal users
       if (this.isHiddenAdminAccount(targetUser) && currentUser.role !== 'admin') {
+        continue;
+      }
+
+      // Enforce strict opposite-gender visibility for male/female users
+      if (!this.isGenderCompatible(currentProfile, profile)) {
         continue;
       }
 
@@ -876,17 +901,7 @@ class DataStore {
       });
     }
 
-    let results = eligible;
-    if (!genderFilter || genderFilter === 'all') {
-      const curGender = (currentProfile.gender || '').toLowerCase();
-      if (curGender === 'male') {
-        const opposite = eligible.filter((p) => (p.gender || '').toLowerCase() === 'female');
-        if (opposite.length > 0) results = opposite;
-      } else if (curGender === 'female') {
-        const opposite = eligible.filter((p) => (p.gender || '').toLowerCase() === 'male');
-        if (opposite.length > 0) results = opposite;
-      }
-    }
+    const results = eligible;
 
     // Sort: Verified and boosted first, then by closest distance
     results.sort((a, b) => {
@@ -1032,6 +1047,12 @@ class DataStore {
     const targetUser = this.getUserById(toUserId);
     if (!targetUser || (user.role !== 'admin' && this.isHiddenAdminAccount(targetUser))) {
       throw new Error('User not found');
+    }
+
+    const fromProfile = this.getProfileByUserId(fromUserId);
+    const targetProfile = this.getProfileByUserId(toUserId);
+    if (fromProfile && targetProfile && !this.isGenderCompatible(fromProfile, targetProfile)) {
+      throw new Error('You can only interact with opposite-gender profiles');
     }
 
     // Core app is 100% free with unlimited swipes for early user acquisition!
@@ -1250,7 +1271,9 @@ class DataStore {
       if (!likerUser || likerUser.isBanned || likerUser.isDeleted) continue;
       if (user && user.role !== 'admin' && this.isHiddenAdminAccount(likerUser)) continue;
       const p = this.getProfileByUserId(id);
-      if (p) profiles.push(p);
+      if (!p) continue;
+      if (profile && !this.isGenderCompatible(profile, p)) continue;
+      profiles.push(p);
     }
     return profiles;
   }
